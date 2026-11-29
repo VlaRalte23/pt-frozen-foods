@@ -20,6 +20,9 @@
 @if (session('success'))
     <div class="notice notice-success" role="status">{{ session('success') }}</div>
 @endif
+@if (session('reminder_error'))
+    <div class="notice" role="alert">{{ session('reminder_error') }}</div>
+@endif
 @if ($errors->any())
     <div class="notice" role="alert">{{ $errors->first() }}</div>
 @endif
@@ -38,6 +41,13 @@
         <strong>₹{{ number_format(max(0, $creditTotal - $paidTotal), 0, '.', ',') }}</strong>
     </article>
 </section>
+
+@if ($creditTotal > $paidTotal)
+    <form action="{{ route('customers.whatsapp-reminder', $customer) }}" method="POST">
+        @csrf
+        <button class="button button-secondary" type="submit">Send WhatsApp balance reminder</button>
+    </form>
+@endif
 
 <section class="panel customer-history-panel">
     <div class="inventory-heading">

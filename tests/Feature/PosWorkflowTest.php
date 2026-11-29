@@ -169,7 +169,7 @@ class PosWorkflowTest extends TestCase
             ->assertSee('ORDER TYPE')
             ->assertSee('Walk-in')
             ->assertSee('Delivery')
-            ->assertSee('Delivery requires a regular customer with a saved address.')
+            ->assertSee('Delivery requires a regular customer.')
             ->assertSee('id="receipt-fulfillment-type"', false)
             ->assertSee('Print receipt')
             ->assertSee('Product')
@@ -181,15 +181,36 @@ class PosWorkflowTest extends TestCase
             ->assertDontSee('Rp0');
     }
 
-    public function test_sell_page_displays_the_new_delhi_clock_in_24_hour_format(): void
+    public function test_sell_page_displays_the_new_delhi_clock_in_12_hour_format_with_pm(): void
     {
         $this->travelTo('2026-11-09 15:05:07+05:30');
 
         $this->get(route('pos.index'))
             ->assertOk()
             ->assertSee('Mon, 09 Nov')
-            ->assertSee('15:05:07', false)
+            ->assertSee('3:05:07 pm', false)
             ->assertSee('IST');
+    }
+
+    public function test_sell_page_displays_the_new_delhi_clock_in_12_hour_format_with_am(): void
+    {
+        $this->travelTo('2026-11-09 09:05:07+05:30');
+
+        $this->get(route('pos.index'))
+            ->assertOk()
+            ->assertSee('9:05:07 am', false)
+            ->assertSee('IST');
+    }
+
+    public function test_print_receipt_displays_the_store_heading_and_separate_date_and_time_fields(): void
+    {
+        $this->get(route('pos.index'))
+            ->assertOk()
+            ->assertSee('PT FROZEN FOODS &amp; REM BUSINESS', false)
+            ->assertSee('CHANMARI, AIZAWL')
+            ->assertSee('PH NO. 7005260425')
+            ->assertSee('id="receipt-date"', false)
+            ->assertSee('id="receipt-time"', false);
     }
 
     public function test_checkout_offers_cash_gpay_and_bank_transfer(): void
@@ -728,7 +749,7 @@ class PosWorkflowTest extends TestCase
         $this->assertSame(2, $product->fresh()->stock);
     }
 
-    public function test_delivery_checkout_requires_a_saved_customer_address(): void
+    public function test_credit_delivery_checkout_accepts_customer_without_address(): void
     {
         $customer = Customer::query()->create(['name' => 'North Market']);
         $product = Product::query()->create([
@@ -743,14 +764,13 @@ class PosWorkflowTest extends TestCase
         $this->checkout([
             'fulfillment_type' => 'delivery',
             'customer_id' => $customer->id,
+            'payment_method' => 'credit',
         ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors([
-                'customer_id' => 'Delivery sales require a customer with a saved address.',
-            ]);
+            ->assertOk()
+            ->assertJsonPath('balance_due', 18000);
 
-        $this->assertDatabaseCount('sales', 0);
-        $this->assertSame(2, $product->fresh()->stock);
+        $this->assertDatabaseHas('sales', ['customer_id' => $customer->id, 'fulfillment_type' => 'delivery', 'payment_method' => 'credit']);
+        $this->assertSame(1, $product->fresh()->stock);
     }
 
     public function test_checkout_requires_an_active_sales_manager_selection(): void

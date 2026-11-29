@@ -3,6 +3,7 @@
 @section('title', 'Sell')
 
 @section('content')
+    <style media="print">#print-receipt-content { width: {{ max(40, min(210, (int) $settings['receipt_paper_width'])) - 10 }}mm; max-width: 100%; }</style>
     <section class="page-heading">
         <div>
             <h1>Ready to sell</h1>
@@ -12,12 +13,12 @@
             <span class="today-dot"></span>
             Today <strong>{{ now()->format('D, d M') }}</strong>
             <time id="sell-page-time" class="today-time" datetime="{{ now()->toIso8601String() }}"
-                data-timezone="{{ config('app.timezone') }}" aria-label="Current time in New Delhi">{{ now()->format('H:i:s') }}</time>
+                data-timezone="{{ config('app.timezone') }}" aria-label="Current time in New Delhi">{{ now()->format('g:i:s a') }}</time>
             <span class="today-timezone">IST</span>
         </div>
     </section>
 
-    <div class="pos-layout" id="pos-app">
+    <div class="pos-layout" id="pos-app" data-auto-print="{{ $settings['auto_print'] }}">
         <section class="panel scan-panel">
             <div class="panel-heading">
                 <div class="step-number">1</div>
@@ -108,6 +109,11 @@
                         <input id="new-customer-name" name="name" type="text" maxlength="120" placeholder="Customer or store name" required>
                         <label class="field-label" for="new-customer-phone">PHONE NUMBER <span>optional</span></label>
                         <input id="new-customer-phone" name="phone" type="tel" maxlength="30" placeholder="Phone number">
+                        <label class="field-label customer-whatsapp-opt-in">
+                            <input name="whatsapp_opt_in" type="checkbox" value="1">
+                            Customer agreed to receive receipts on WhatsApp
+                        </label>
+                        <p class="help-text">Only select this after the customer has agreed to receive WhatsApp messages.</p>
                         <label class="field-label" for="new-customer-address">ADDRESS <span>optional</span></label>
                         <textarea id="new-customer-address" name="address" maxlength="500" placeholder="Customer or store address" rows="2"></textarea>
                         <div class="new-customer-actions">
@@ -118,7 +124,7 @@
                     </form>
                 </div>
                 <p id="credit-hint" class="help-text" hidden>Credit sales must be assigned to a regular customer. The full balance will appear in Customer Debts.</p>
-                <p id="delivery-hint" class="help-text" hidden>Delivery requires a regular customer with a saved address. Select a customer or add one with an address.</p>
+                <p id="delivery-hint" class="help-text" hidden>Delivery requires a regular customer. Select or add a customer.</p>
             </section>
             <div id="cash-payment-fields">
                 <label class="field-label" for="cash-received">CASH RECEIVED <span id="cash-received-requirement">required</span></label>
@@ -144,12 +150,14 @@
     </div>
     <section id="print-receipt-content" class="print-receipt" aria-label="Sale receipt">
         <header class="receipt-heading">
-            <h2>PT FROZEN FOODS</h2>
-            <p>Sales receipt</p>
+            <h2>{{ $settings['receipt_heading'] }}</h2>
+            <p>CHANMARI, AIZAWL</p>
+            <p>PH NO. 7005260425</p>
         </header>
         <div class="receipt-meta">
             <div><span>Receipt</span><strong id="receipt-number"></strong></div>
             <div><span>Date</span><strong id="receipt-date"></strong></div>
+            <div><span>Time</span><strong id="receipt-time"></strong></div>
             <div><span>Sales manager</span><strong id="receipt-sales-manager"></strong></div>
             <div><span>Order type</span><strong id="receipt-fulfillment-type"></strong></div>
             <div><span>Payment</span><strong id="receipt-payment-method"></strong></div>
@@ -183,7 +191,7 @@
             <div><span>Cash received</span><strong id="receipt-cash-received"></strong></div>
             <div><span>Change</span><strong id="receipt-change-due"></strong></div>
         </div>
-        <footer class="receipt-footer">KAN LAWM LUTUK E!</footer>
+        <footer class="receipt-footer">{{ $settings['receipt_footer'] }}</footer>
     </section>
     <script>
         window.initialPosCart = @json($cart);

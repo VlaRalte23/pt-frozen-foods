@@ -26,6 +26,13 @@ class SalesController extends Controller
         ]);
     }
 
+    public function invoice(Sale $sale): View
+    {
+        return view('sales.invoice', [
+            'sale' => $sale->load(['items', 'seller']),
+        ]);
+    }
+
     public function edit(Sale $sale): View
     {
         $sale->load('items');
@@ -98,9 +105,9 @@ class SalesController extends Controller
                 ]);
             }
 
-            if ($validated['fulfillment_type'] === 'delivery' && ! trim($customer?->address ?? '')) {
+            if ($validated['fulfillment_type'] === 'delivery' && ! $customer) {
                 throw ValidationException::withMessages([
-                    'customer_id' => 'Delivery sales require a customer with a saved address.',
+                    'customer_id' => 'Delivery sales require a customer.',
                 ]);
             }
 

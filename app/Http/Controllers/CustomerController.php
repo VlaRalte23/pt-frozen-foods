@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Customer;
 use App\Models\CustomerPayment;
 use App\Models\Sale;
+use App\Services\WhatsAppReminderSender;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
@@ -16,6 +17,15 @@ use Illuminate\View\View;
 
 class CustomerController extends Controller
 {
+    public function sendReminder(Customer $customer, WhatsAppReminderSender $sender): RedirectResponse
+    {
+        $balance = max(0, (int) $customer->sales()->where('payment_method', 'credit')->sum('total') - (int) $customer->payments()->sum('amount'));
+        $result = $sender->send($customer, $balance);
+
+        return redirect()->route('customers.show', $customer)
+            ->with($result['status'] === 'sent' ? 'success' : 'reminder_error', $result['message']);
+    }
+
     public function index(): View
     {
         $customers = Customer::query()
@@ -77,7 +87,7 @@ class CustomerController extends Controller
             })
             ->orderBy('name')
             ->limit(8)
-            ->get(['id', 'name', 'phone', 'address']);
+            ->get(['id', 'name', 'phone', 'address', 'whatsapp_opt_in']);
 
         return response()->json([
             'customers' => $customers,
@@ -90,16 +100,20 @@ class CustomerController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'phone' => ['nullable', 'string', 'max:30'],
             'address' => ['nullable', 'string', 'max:500'],
+            'whatsapp_opt_in' => ['sometimes', 'boolean'],
+            'whatsapp_reminder_opt_in' => ['sometimes', 'boolean'],
         ]);
 
         $customer = Customer::query()->create([
             'name' => trim($validated['name']),
             'phone' => isset($validated['phone']) ? trim($validated['phone']) : null,
             'address' => isset($validated['address']) ? trim($validated['address']) : null,
+            'whatsapp_opt_in' => (bool) ($validated['whatsapp_opt_in'] ?? false),
+            'whatsapp_reminder_opt_in' => (bool) ($validated['whatsapp_reminder_opt_in'] ?? false),
         ]);
 
         return response()->json([
-            'customer' => $customer->only(['id', 'name', 'phone', 'address']),
+            'customer' => $customer->only(['id', 'name', 'phone', 'address', 'whatsapp_opt_in']),
         ], 201);
     }
 
@@ -109,15 +123,26 @@ class CustomerController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'phone' => ['nullable', 'string', 'max:30'],
             'address' => ['nullable', 'string', 'max:500'],
+            'whatsapp_opt_in' => ['sometimes', 'boolean'],
+            'whatsapp_reminder_opt_in' => ['sometimes', 'boolean'],
         ]);
+
+        $phone = isset($validated['phone']) && trim($validated['phone']) !== '' ? trim($validated['phone']) : null;
+        $phoneChanged = $phone !== $customer->phone;
 
         $customer->update([
             'name' => trim($validated['name']),
-            'phone' => isset($validated['phone']) && trim($validated['phone']) !== '' ? trim($validated['phone']) : null,
+            'phone' => $phone,
             'address' => isset($validated['address']) && trim($validated['address']) !== '' ? trim($validated['address']) : null,
+            'whatsapp_opt_in' => $phoneChanged ? false : (bool) ($validated['whatsapp_opt_in'] ?? false),
+            'whatsapp_reminder_opt_in' => $phoneChanged ? false : (bool) ($validated['whatsapp_reminder_opt_in'] ?? false),
         ]);
 
-        return redirect()->route('customers.show', $customer)->with('success', 'Customer details updated.');
+        $message = $phoneChanged
+            ? 'Customer details updated. Confirm WhatsApp consent again for the new number before sending receipts.'
+            : 'Customer details updated.';
+
+        return redirect()->route('customers.show', $customer)->with('success', $message);
     }
 
     public function recordPayment(Request $request, Customer $customer): RedirectResponse

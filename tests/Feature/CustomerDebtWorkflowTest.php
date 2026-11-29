@@ -10,11 +10,42 @@ use App\Models\SaleItem;
 use App\Models\SalesManager;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class CustomerDebtWorkflowTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_manager_can_send_current_balance_reminder(): void
+    {
+        config(['services.whatsapp.token' => 'test-token', 'services.whatsapp.phone_number_id' => '123', 'services.whatsapp.reminder_template' => 'balance_reminder']);
+        Http::fake(['graph.facebook.com/*' => Http::response(['messages' => [['id' => 'message-id']]], 200)]);
+        $manager = User::factory()->create(['role' => 'manager']);
+        $customer = Customer::query()->create(['name' => 'North Market', 'phone' => '9876543210', 'whatsapp_reminder_opt_in' => true]);
+        $sale = $this->createCreditSale($customer, $manager);
+        CustomerPayment::query()->create(['customer_id' => $customer->id, 'sale_id' => $sale->id, 'user_id' => $manager->id, 'amount' => 250, 'payment_method' => 'cash']);
+
+        $this->actingAs($manager)->post(route('customers.whatsapp-reminder', $customer))
+            ->assertRedirect(route('customers.show', $customer))->assertSessionHas('success');
+
+        Http::assertSent(fn ($request) => $request['to'] === '919876543210'
+            && $request['template']['name'] === 'balance_reminder'
+            && $request['template']['components'][0]['parameters'][1]['text'] === '₹750');
+    }
+
+    public function test_reminder_requires_consent_and_an_outstanding_balance(): void
+    {
+        Http::fake();
+        $manager = User::factory()->create(['role' => 'manager']);
+        $customer = Customer::query()->create(['name' => 'North Market', 'phone' => '9876543210']);
+        $sale = $this->createCreditSale($customer, $manager);
+        $this->actingAs($manager)->post(route('customers.whatsapp-reminder', $customer))->assertSessionHas('reminder_error');
+        $customer->update(['whatsapp_reminder_opt_in' => true]);
+        CustomerPayment::query()->create(['customer_id' => $customer->id, 'sale_id' => $sale->id, 'user_id' => $manager->id, 'amount' => 1000, 'payment_method' => 'cash']);
+        $this->post(route('customers.whatsapp-reminder', $customer))->assertSessionHas('reminder_error');
+        Http::assertNothingSent();
+    }
 
     public function test_manager_can_add_and_search_regular_customers(): void
     {
@@ -215,7 +246,7 @@ class CustomerDebtWorkflowTest extends TestCase
             'address' => ' New address ',
         ])
             ->assertRedirect(route('customers.show', $customer))
-            ->assertSessionHas('success', 'Customer details updated.');
+            ->assertSessionHas('success', 'Customer details updated. Confirm WhatsApp consent again for the new number before sending receipts.');
 
         $this->assertDatabaseHas('customers', [
             'id' => $customer->id,

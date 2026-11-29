@@ -8,6 +8,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfitController;
 use App\Http\Controllers\SalesController;
 use App\Http\Controllers\SalesManagerController;
+use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,6 +24,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/', [PosController::class, 'index'])->name('pos.index');
     Route::get('/sales', [SalesController::class, 'index'])->name('sales.index');
+    Route::get('/sales/{sale}/invoice', [SalesController::class, 'invoice'])->name('sales.invoice');
     Route::get('/customers/search', [CustomerController::class, 'search'])->name('customers.search');
     Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
     Route::get('/cart/products', [PosController::class, 'searchProducts'])->name('cart.products.search');
@@ -38,10 +40,13 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:owner,manager')->group(function () {
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
+        Route::post('/customers/{customer}/whatsapp-reminder', [CustomerController::class, 'sendReminder'])->middleware('throttle:10,1')->name('customers.whatsapp-reminder');
         Route::post('/customers/{customer}/payments', [CustomerController::class, 'recordPayment'])->name('customers.payments.store');
     });
 
     Route::middleware('role:owner')->group(function () {
+        Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
+        Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::get('/sales/{sale}/edit', [SalesController::class, 'edit'])->name('sales.edit');
         Route::put('/sales/{sale}', [SalesController::class, 'update'])->name('sales.update');
         Route::delete('/sales/{sale}', [SalesController::class, 'destroy'])->name('sales.destroy');

@@ -33,6 +33,16 @@
                 <label for="customer-address">ADDRESS</label>
                 <textarea id="customer-address" name="address" maxlength="500" rows="3">{{ old('address', $customer->address) }}</textarea>
             </div>
+            <div class="form-field">
+                <input name="whatsapp_opt_in" type="hidden" value="0">
+                <label>
+                    <input name="whatsapp_opt_in" type="checkbox" value="1" @checked(old('whatsapp_opt_in', $customer->whatsapp_opt_in))>
+                    Customer agreed to receive receipts on WhatsApp
+                </label>
+                <p class="help-text">Only enable this after the customer has agreed to WhatsApp messages.</p>
+                <input name="whatsapp_reminder_opt_in" type="hidden" value="0">
+                <label class="field-label"><input name="whatsapp_reminder_opt_in" type="checkbox" value="1" @checked(old('whatsapp_reminder_opt_in', $customer->whatsapp_reminder_opt_in))> Customer agreed to receive balance reminders on WhatsApp</label>
+            </div>
 
             <div class="customer-edit-actions">
                 <button class="button button-primary" type="submit">Save customer</button>

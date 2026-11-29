@@ -43,6 +43,7 @@
                             <th>SALES MANAGER</th>
                             <th>PAYMENT</th>
                             <th>TOTAL</th>
+                            <th>INVOICE</th>
                             @if ($isOwner)
                                 <th>ACTIONS</th>
                             @endif
@@ -82,6 +83,11 @@
                                     @endif
                                 </td>
                                 <td><strong>₹{{ number_format($sale->total, 0, '.', ',') }}</strong></td>
+                                <td>
+                                    <a class="button button-secondary sales-invoice-button"
+                                        href="{{ route('sales.invoice', ['sale' => $sale, 'print' => 1]) }}"
+                                        target="_blank" rel="noopener">Print invoice</a>
+                                </td>
                                 @if ($isOwner)
                                     <td>
                                         <div class="customer-actions">

@@ -35,4 +35,14 @@ return [
         ],
     ],
 
+    'whatsapp' => [
+        'token' => env('WHATSAPP_ACCESS_TOKEN'),
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+        'graph_api_version' => env('WHATSAPP_GRAPH_API_VERSION', 'v26.0'),
+        'receipt_template' => env('WHATSAPP_RECEIPT_TEMPLATE'),
+        'reminder_template' => env('WHATSAPP_REMINDER_TEMPLATE'),
+        'template_language' => env('WHATSAPP_TEMPLATE_LANGUAGE', 'en'),
+        'default_country_code' => env('WHATSAPP_DEFAULT_COUNTRY_CODE', '91'),
+    ],
+
 ];

@@ -34,6 +34,47 @@ class SalesManagementTest extends TestCase
             ->assertSee('Save sale changes');
     }
 
+    public function test_sales_list_print_invoice_opens_a_printable_invoice_for_a_sale(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $product = $this->createProduct('INVOICE-001', 'Frozen Peas', 1000, 600, 4);
+        $sale = $this->createSale($product, 2, 1000, 600);
+        $sale->update([
+            'receipt_number' => 'PF-20261119-000001',
+            'sales_manager_name' => 'Assigned Manager',
+            'sold_by_name' => 'Cashier Ana',
+        ]);
+
+        $this->actingAs($owner)
+            ->get(route('sales.index'))
+            ->assertOk()
+            ->assertSee('Print invoice')
+            ->assertSee(route('sales.invoice', ['sale' => $sale, 'print' => 1]));
+
+        $this->get(route('sales.invoice', $sale))
+            ->assertOk()
+            ->assertSee('id="print-invoice-content"', false)
+            ->assertSee('PF-20261119-000001')
+            ->assertSee('Assigned Manager')
+            ->assertSee('Cashier Ana')
+            ->assertSee('Frozen Peas')
+            ->assertSee('₹1,000')
+            ->assertSee('₹2,000');
+
+        $this->get(route('sales.invoice', ['sale' => $sale, 'print' => 1]))
+            ->assertOk()
+            ->assertSee('window.print()', false);
+    }
+
+    public function test_sales_invoice_requires_authentication(): void
+    {
+        $product = $this->createProduct('INVOICE-002', 'Frozen Corn', 800, 400, 2);
+        $sale = $this->createSale($product, 1, 800, 400);
+
+        $this->get(route('sales.invoice', $sale))
+            ->assertRedirect(route('login'));
+    }
+
     public function test_owner_can_update_sale_items_and_related_stock_totals_and_customer(): void
     {
         $owner = User::factory()->create(['role' => 'owner']);
@@ -118,7 +159,7 @@ class SalesManagementTest extends TestCase
             ->get(route('sales.index'))
             ->assertOk()
             ->assertDontSee(route('sales.edit', $sale))
-            ->assertDontSee(route('sales.destroy', $sale));
+            ->assertDontSee('action="'.route('sales.destroy', $sale).'"', false);
 
         $this->get(route('sales.edit', $sale))->assertForbidden();
         $this->put(route('sales.update', $sale), [])->assertForbidden();
@@ -224,7 +265,7 @@ class SalesManagementTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 2]);
     }
 
-    public function test_delivery_update_requires_a_customer_with_a_saved_address(): void
+    public function test_delivery_update_accepts_a_customer_without_a_saved_address(): void
     {
         $owner = User::factory()->create(['role' => 'owner']);
         $customer = Customer::query()->create(['name' => 'No Address Customer']);
@@ -238,12 +279,12 @@ class SalesManagementTest extends TestCase
                 'fulfillment_type' => 'delivery',
                 'payment_method' => 'gpay',
             ])
-            ->assertSessionHasErrors('customer_id');
+            ->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('sales', [
             'id' => $sale->id,
-            'customer_id' => null,
-            'fulfillment_type' => 'walk_in',
+            'customer_id' => $customer->id,
+            'fulfillment_type' => 'delivery',
             'total' => 800,
         ]);
         $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 2]);

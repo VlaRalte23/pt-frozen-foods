@@ -27,6 +27,7 @@
                         <a class="{{ request()->routeIs('manager-performance.*') ? 'active' : '' }}" href="{{ route('manager-performance.index') }}">Manager Performance</a>
                         <a class="{{ request()->routeIs('sales-managers.*') ? 'active' : '' }}" href="{{ route('sales-managers.index') }}">Sales Managers</a>
                         <a class="{{ request()->routeIs('users.*') ? 'active' : '' }}" href="{{ route('users.index') }}">Users</a>
+                        <a class="{{ request()->routeIs('settings.*') ? 'active' : '' }}" href="{{ route('settings.edit') }}">Settings</a>
                     @endif
                 </nav>
                 <div class="account-menu">

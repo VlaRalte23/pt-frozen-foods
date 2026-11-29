@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'total',
     'cash_received',
     'change_due',
+    'whatsapp_status',
 ])]
 class Sale extends Model
 {

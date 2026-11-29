@@ -4,12 +4,12 @@ const sellPageClock = document.querySelector('#sell-page-time');
 
 if (sellPageClock) {
     const timezone = sellPageClock.dataset.timezone;
-    const formatter = new Intl.DateTimeFormat('en-GB', {
+    const formatter = new Intl.DateTimeFormat('en-IN', {
         timeZone: timezone,
-        hour: '2-digit',
+        hour: 'numeric',
         minute: '2-digit',
         second: '2-digit',
-        hourCycle: 'h23',
+        hour12: true,
     });
 
     const updateSellPageClock = () => {
@@ -171,26 +171,25 @@ if (posApp) {
         const valid = cashInput.value !== '' && Number.isFinite(received) && received >= total;
         const isCredit = paymentMethodInput.value === 'credit';
         const isDelivery = fulfillmentTypeInput.value === 'delivery';
-        const hasDeliveryAddress = Boolean(selectedCustomer?.address?.trim());
 
         cashPaymentFields.hidden = !isCash;
         cashInput.required = isCash;
         cashRequirementLabel.textContent = isCash ? 'required' : 'optional';
         creditHint.hidden = !isCredit;
-        deliveryHint.hidden = !isDelivery || (Boolean(selectedCustomer) && hasDeliveryAddress);
+        deliveryHint.hidden = !isDelivery || Boolean(selectedCustomer);
         changeLabel.textContent = formatRupee(valid ? received - total : 0);
         checkoutButton.disabled = total <= 0
             || !salesManagerInput.value
             || (isCash && !valid)
             || (isCredit && !selectedCustomer)
-            || (isDelivery && !hasDeliveryAddress);
+            || (isDelivery && !selectedCustomer);
     }
 
     function selectCustomer(customer) {
         selectedCustomer = customer;
         selectedCustomerName.textContent = customer?.name ?? '';
         selectedCustomerDetails.textContent = customer
-            ? [customer.phone, customer.address].filter(Boolean).join(' · ')
+            ? [customer.phone, customer.address, customer.phone ? `WhatsApp receipts ${customer.whatsapp_opt_in ? 'on' : 'off'}` : null].filter(Boolean).join(' · ')
             : '';
         selectedCustomerPanel.hidden = !customer;
         customerSearchInput.closest('.customer-search-wrap').hidden = Boolean(customer);
@@ -309,7 +308,9 @@ if (posApp) {
             plus.type = 'button';
             plus.dataset.action = 'increase';
             plus.dataset.id = item.id;
-            plus.setAttribute('aria-label', 'Increase quantity');
+            const canIncreaseQuantity = item.quantity < item.stock;
+            plus.disabled = !canIncreaseQuantity;
+            plus.setAttribute('aria-label', canIncreaseQuantity ? 'Increase quantity' : 'Maximum stock reached');
             plus.textContent = '+';
             plus.addEventListener('click', () => updateCartItem(item, 'increase', controls));
             controls.append(minus, quantity, plus);
@@ -607,15 +608,20 @@ if (posApp) {
 
     function prepareReceipt(receipt) {
         document.querySelector('#receipt-number').textContent = receipt.receipt_number;
+        const soldAt = new Date(receipt.sold_at);
+        const receiptTimezone = sellPageClock?.dataset.timezone ?? 'Asia/Kolkata';
         document.querySelector('#receipt-date').textContent = new Intl.DateTimeFormat('en-IN', {
             day: '2-digit',
             month: 'short',
             year: 'numeric',
-            hour: '2-digit',
+            timeZone: receiptTimezone,
+        }).format(soldAt);
+        document.querySelector('#receipt-time').textContent = new Intl.DateTimeFormat('en-IN', {
+            hour: 'numeric',
             minute: '2-digit',
-            hourCycle: 'h23',
-            timeZone: sellPageClock?.dataset.timezone ?? 'Asia/Kolkata',
-        }).format(new Date(receipt.sold_at));
+            hour12: true,
+            timeZone: receiptTimezone,
+        }).format(soldAt);
         document.querySelector('#receipt-payment-method').textContent = {
             cash: 'Cash',
             gpay: 'GPay',
@@ -691,8 +697,8 @@ if (posApp) {
             return;
         }
 
-        if (fulfillmentTypeInput.value === 'delivery' && !selectedCustomer?.address?.trim()) {
-            showMessage('Delivery requires selecting a customer with a saved address.');
+        if (fulfillmentTypeInput.value === 'delivery' && !selectedCustomer) {
+            showMessage('Delivery requires selecting a regular customer.');
             return;
         }
 
@@ -728,8 +734,11 @@ if (posApp) {
             const changeMessage = result.payment_method === 'cash'
                 ? ` Change: ${formatRupee(result.change_due)}.`
                 : '';
-            showMessage(`${result.message} Receipt ${result.receipt_number}.${changeMessage}`);
-            window.print();
+            const whatsappMessage = result.whatsapp?.status === 'skipped' && !result.customer_phone
+                ? ''
+                : ` ${result.whatsapp?.message ?? ''}`;
+            showMessage(`${result.message} Receipt ${result.receipt_number}.${changeMessage}${whatsappMessage}`);
+            if (document.querySelector('#pos-app').dataset.autoPrint === '1') window.print();
         } catch (error) {
             showMessage(error.message);
         } finally {

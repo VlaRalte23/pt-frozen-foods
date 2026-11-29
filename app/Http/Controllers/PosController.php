@@ -6,6 +6,8 @@ use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SalesManager;
+use App\Services\AppSettings;
+use App\Services\WhatsAppReceiptSender;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +22,7 @@ class PosController extends Controller
         return view('pos.index', [
             'cart' => $this->cartData($request),
             'salesManagers' => SalesManager::query()->where('active', true)->orderBy('name')->get(),
+            'settings' => app(AppSettings::class)->all(),
         ]);
     }
 
@@ -183,7 +186,7 @@ class PosController extends Controller
 
         $sellerId = $request->user()->id;
         $sellerName = $request->user()->name;
-        [$sale, $receiptItems] = DB::transaction(function () use ($cart, $cartPrices, $validated, $sellerId, $sellerName): array {
+        [$sale, $receiptItems, $customer] = DB::transaction(function () use ($cart, $cartPrices, $validated, $sellerId, $sellerName): array {
             $salesManager = SalesManager::query()
                 ->whereKey($validated['sales_manager_id'])
                 ->where('active', true)
@@ -231,9 +234,9 @@ class PosController extends Controller
                 ]);
             }
 
-            if ($fulfillmentType === 'delivery' && ! trim($customer?->address ?? '')) {
+            if ($fulfillmentType === 'delivery' && ! $customer) {
                 throw ValidationException::withMessages([
-                    'customer_id' => 'Delivery sales require a customer with a saved address.',
+                    'customer_id' => 'Delivery sales require a customer.',
                 ]);
             }
 
@@ -296,11 +299,16 @@ class PosController extends Controller
                 $product->decrement('stock', $quantity);
             }
 
-            return [$sale, $receiptItems];
+            return [$sale, $receiptItems, $customer];
         });
 
         $request->session()->forget('cart');
         $request->session()->forget('cart_prices');
+
+        $whatsapp = app(AppSettings::class)->all()['whatsapp_receipts'] === '1'
+            ? app(WhatsAppReceiptSender::class)->send($sale, $customer, $receiptItems)
+            : ['status' => 'skipped', 'message' => 'WhatsApp receipts are disabled in settings.'];
+        $sale->forceFill(['whatsapp_status' => $whatsapp['status']])->save();
 
         return response()->json([
             'message' => 'Sale complete.',
@@ -317,6 +325,7 @@ class PosController extends Controller
             'change_due' => $sale->change_due,
             'sold_at' => $sale->created_at->utc()->toIso8601String(),
             'items' => $receiptItems,
+            'whatsapp' => $whatsapp,
         ]);
     }
 
