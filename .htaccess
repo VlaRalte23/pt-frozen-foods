@@ -1,0 +1,17 @@
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Block hidden files except SSL verification
+    RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,L]
+
+    # Allow SSL verification
+    RewriteRule ^\.well-known/ - [L]
+
+    # Prevent repeated rewriting
+    RewriteRule ^public(/|$) - [L]
+
+    # Redirect requests to Laravel public folder
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
