@@ -94,7 +94,8 @@ if (posApp) {
         if (pendingCartUpdates.has(productId)) return;
 
         pendingCartUpdates.add(productId);
-        controls.querySelectorAll('button').forEach((button) => {
+        updatePayment();
+        controls.querySelectorAll('button, input').forEach((button) => {
             button.disabled = true;
         });
 
@@ -103,7 +104,7 @@ if (posApp) {
                 const result = await sendRequest(`/cart/items/${item.id}`, 'DELETE');
                 cart = result.cart;
             } else {
-                const quantity = Number(item.quantity) + (action === 'increase' ? 1 : -1);
+                const quantity = typeof action === 'number' ? action : Number(item.quantity) + (action === 'increase' ? 1 : -1);
                 const result = await sendRequest(`/cart/items/${item.id}`, 'PATCH', { quantity });
                 cart = result.cart;
             }
@@ -114,10 +115,13 @@ if (posApp) {
             showMessage(error.message);
         } finally {
             pendingCartUpdates.delete(productId);
+            updatePayment();
             if (cartItems.contains(controls)) {
-                controls.querySelectorAll('button').forEach((button) => {
+                controls.querySelectorAll('button, input').forEach((button) => {
                     button.disabled = false;
                 });
+                const input = controls.querySelector('input');
+                if (input) input.value = item.quantity;
             }
         }
     }
@@ -179,6 +183,7 @@ if (posApp) {
         deliveryHint.hidden = !isDelivery || Boolean(selectedCustomer);
         changeLabel.textContent = formatRupee(valid ? received - total : 0);
         checkoutButton.disabled = total <= 0
+            || pendingCartUpdates.size > 0
             || !salesManagerInput.value
             || (isCash && !valid)
             || (isCredit && !selectedCustomer)
@@ -302,8 +307,21 @@ if (posApp) {
             minus.addEventListener('click', () => {
                 updateCartItem(item, item.quantity === 1 ? 'remove' : 'decrease', controls);
             });
-            const quantity = document.createElement('span');
-            quantity.textContent = `${item.quantity} ${item.quantity_unit}`;
+            const quantity = document.createElement('input');
+            quantity.type = 'number';
+            quantity.min = '1';
+            quantity.max = item.stock;
+            quantity.step = '1';
+            quantity.value = item.quantity;
+            quantity.setAttribute('aria-label', `Quantity for ${item.name} (${item.quantity_unit})`);
+            quantity.addEventListener('change', () => {
+                if (!quantity.checkValidity()) {
+                    showMessage(`Enter a whole quantity between 1 and ${item.stock}.`);
+                    quantity.value = item.quantity;
+                    return;
+                }
+                if (Number(quantity.value) !== Number(item.quantity)) updateCartItem(item, Number(quantity.value), controls);
+            });
             const plus = document.createElement('button');
             plus.type = 'button';
             plus.dataset.action = 'increase';
