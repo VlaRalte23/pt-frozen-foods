@@ -143,6 +143,7 @@ h1, h2, p { margin-top: 0; }
 .cart-item-info { min-width: 0; }
 .cart-item-name { overflow: hidden; margin: 0 0 4px; color: var(--ink); font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .cart-item-meta { color: #909b95; font-size: 10px; }
+.cart-item-stock { display: block; margin-top: 5px; color: #537564; font-size: 11px; font-weight: 600; }
 .cart-price-form { display: flex; align-items: end; gap: 7px; margin-top: 9px; }
 .cart-price-form label { display: grid; gap: 4px; color: #78857f; font-size: 9px; font-weight: 700; }
 .cart-price-form input { width: 112px; height: 30px; padding: 5px 7px; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font-size: 11px; }

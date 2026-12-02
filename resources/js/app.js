@@ -255,7 +255,10 @@ if (posApp) {
             const meta = document.createElement('span');
             meta.className = 'cart-item-meta';
             meta.textContent = `${item.barcode} · MRP ${formatRupee(item.mrp)} · ${formatRupee(item.price)} / ${item.quantity_unit}`;
-            info.append(name, meta);
+            const stock = document.createElement('span');
+            stock.className = 'cart-item-stock';
+            stock.textContent = `In stock: ${item.stock} ${item.quantity_unit}`;
+            info.append(name, meta, stock);
 
             const priceForm = document.createElement('form');
             priceForm.className = 'cart-price-form';
