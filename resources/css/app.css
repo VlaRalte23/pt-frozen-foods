@@ -82,6 +82,7 @@ a { color: inherit; }
 .status-dot, .today-dot { width: 8px; height: 8px; border-radius: 50%; background: #45ac77; box-shadow: 0 0 0 3px #e6f4eb; }
 
 .page-content { width: min(1120px, calc(100% - 48px)); margin: 0 auto; padding: 42px 0 54px; flex: 1; }
+.page-content-wide { width: calc(100% - 32px); max-width: none; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
 .eyebrow { margin: 0 0 8px; color: var(--green); font-size: 10px; font-weight: 800; letter-spacing: 1.65px; }
 h1, h2, p { margin-top: 0; }
@@ -195,7 +196,20 @@ h1, h2, p { margin-top: 0; }
 .customer-history-link:hover { text-decoration: underline; }
 .customer-balance-due { color: #b34d3e !important; }
 .customers-list-panel, .customer-history-panel { min-width: 0; overflow: hidden; margin-bottom: 20px; }
-.customers-table { min-width: 960px; }
+.customers-table { width: 100%; min-width: 0; table-layout: fixed; }
+.inventory-table.customers-table th, .inventory-table.customers-table td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+.inventory-table.customers-table th { padding: 10px 8px; }
+.inventory-table.customers-table td { padding: 11px 8px; }
+.customers-table th:nth-child(1), .customers-table td:nth-child(1) { width: 13%; }
+.customers-table th:nth-child(2), .customers-table td:nth-child(2) { width: 9%; }
+.customers-table th:nth-child(3), .customers-table td:nth-child(3) { width: 5%; }
+.customers-table th:nth-child(4), .customers-table td:nth-child(4) { width: 26%; }
+.customers-table th:nth-child(5), .customers-table td:nth-child(5) { width: 10%; }
+.customers-table th:nth-child(6), .customers-table td:nth-child(6) { width: 8%; }
+.customers-table th:nth-child(7), .customers-table td:nth-child(7) { width: 10%; }
+.customers-table th:nth-child(8), .customers-table td:nth-child(8) { width: 10%; }
+.customers-table th:nth-child(9), .customers-table td:nth-child(9) { width: 9%; }
+.customers-table .sales-products-cell { min-width: 0; }
 .customers-show-more { display: inline-flex; min-height: 28px; margin-top: 5px; padding: 5px 8px; font-size: 9px; text-decoration: none; }
 .customer-balance-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
 .customer-balance-card { min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 18px; }
@@ -556,6 +570,18 @@ h1, h2, p { margin-top: 0; }
     .customer-page-actions { width: 100%; }
     .sale-item-row { grid-template-columns: minmax(0, 1fr) 105px; gap: 9px; padding: 11px; }
     .sale-item-row .remove-sale-item { grid-column: 1 / -1; }
+    .page-content.page-content-wide { width: calc(100% - 20px); }
+    .customers-table, .customers-table tbody, .customers-table tr, .customers-table td { display: block; }
+    .customers-table thead { display: none; }
+    .customers-table tbody { display: grid; gap: 10px; padding: 10px; }
+    .customers-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--line); border-radius: 9px; }
+    .customers-table tbody td { display: grid; grid-template-columns: minmax(64px, .7fr) minmax(0, 1.3fr); align-items: start; gap: 7px; width: auto; padding: 9px 10px !important; white-space: normal; overflow-wrap: anywhere; font-size: 10px; }
+    .customers-table tbody td::before { content: attr(data-label); color: var(--ink); font-size: 8px; font-weight: 800; letter-spacing: .35px; }
+    .customers-table tbody td[data-label="Customer"], .customers-table tbody td[data-label="Recent purchases"] { grid-column: 1 / -1; display: block; }
+    .customers-table tbody td[data-label="Customer"]::before, .customers-table tbody td[data-label="Recent purchases"]::before { display: block; margin-bottom: 5px; }
+    .customers-table tbody td[data-label="Actions"] { grid-column: 1 / -1; }
+    .customers-table .sales-secondary { margin-top: 2px; }
+    .customers-table .customers-show-more { width: fit-content; }
 }
 
 @media (max-width: 430px) {
@@ -563,6 +589,7 @@ h1, h2, p { margin-top: 0; }
     .main-nav { margin-left: 12px; }
     .main-nav a { padding: 0 8px; }
     .page-heading { flex-direction: column; gap: 12px; }
+    .customers-table tbody tr { grid-template-columns: minmax(0, 1fr); }
     .page-heading h1 { font-size: 27px; }
     .today-chip { align-self: flex-start; }
     .stock-stats { align-self: stretch; }

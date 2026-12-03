@@ -41,7 +41,7 @@
                 <span class="store-status">Team sign in</span>
             @endauth
         </header>
-        <main class="page-content">
+        <main class="page-content{{ request()->routeIs('customers.index') ? ' page-content-wide' : '' }}">
             @yield('content')
         </main>
         <footer class="app-footer">PT Frozen Foods <span>·</span> Simple checkout, every day.</footer>

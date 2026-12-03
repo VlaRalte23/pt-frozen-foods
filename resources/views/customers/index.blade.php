@@ -52,15 +52,15 @@
                             $balanceDue = max(0, $creditTotal - $paidTotal);
                         @endphp
                         <tr>
-                            <td>
+                            <td data-label="Customer">
                                 <a class="customer-history-link" href="{{ route('customers.show', $customer) }}">{{ $customer->name }}</a>
                                 @if ($customer->address)
                                     <span class="sales-secondary">{{ $customer->address }}</span>
                                 @endif
                             </td>
-                            <td>{{ $customer->phone ?? '—' }}</td>
-                            <td>{{ $customer->sales_count }}</td>
-                            <td class="sales-products-cell">
+                            <td data-label="Phone">{{ $customer->phone ?? '—' }}</td>
+                            <td data-label="Sales">{{ $customer->sales_count }}</td>
+                            <td class="sales-products-cell" data-label="Recent purchases">
                                 @forelse ($customer->sales as $sale)
                                     <span class="sales-secondary">
                                         <strong>{{ $loop->iteration }}.</strong> {{ $sale->created_at->timezone(config('app.timezone'))->format('d M Y, h:i a') }}
@@ -77,12 +77,12 @@
                                         aria-label="Show more purchases for {{ $customer->name }}">Show more</a>
                                 @endif
                             </td>
-                            <td>₹{{ number_format($creditTotal, 0, '.', ',') }}</td>
-                            <td>₹{{ number_format($paidTotal, 0, '.', ',') }}</td>
-                            <td><strong class="{{ $balanceDue > 0 ? 'customer-balance-due' : '' }}">₹{{ number_format($balanceDue, 0, '.', ',') }}</strong></td>
-                            <td><strong>₹{{ number_format($customer->credit_balance, 0, '.', ',') }}</strong></td>
+                            <td data-label="Total credit">₹{{ number_format($creditTotal, 0, '.', ',') }}</td>
+                            <td data-label="Paid">₹{{ number_format($paidTotal, 0, '.', ',') }}</td>
+                            <td data-label="Balance due"><strong class="{{ $balanceDue > 0 ? 'customer-balance-due' : '' }}">₹{{ number_format($balanceDue, 0, '.', ',') }}</strong></td>
+                            <td data-label="Store credit"><strong>₹{{ number_format($customer->credit_balance, 0, '.', ',') }}</strong></td>
                             @if ($isOwner)
-                                <td>
+                                <td data-label="Actions">
                                     <a class="button button-secondary" href="{{ route('customers.edit', $customer) }}">Edit</a>
                                 </td>
                             @endif
