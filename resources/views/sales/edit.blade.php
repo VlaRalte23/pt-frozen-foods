@@ -28,7 +28,7 @@
                 <div class="inventory-heading">
                     <div>
                         <h2>Products sold</h2>
-                        <p>Existing item prices stay the same. New products use their current selling price.</p>
+                        <p>Existing billing prices are pre-filled. New products use their current selling price; adjust each item price as needed.</p>
                     </div>
                     <button id="add-sale-item" class="button button-secondary" type="button">Add product</button>
                 </div>
@@ -38,6 +38,7 @@
                         $sale->items->map(fn ($item): array => [
                             'product_id' => $item->product_id,
                             'quantity' => $item->quantity,
+                            'unit_price' => $item->unit_price,
                         ])->all(),
                     );
                 @endphp
@@ -47,6 +48,7 @@
                             $selectedProductId = (int) ($item['product_id'] ?? 0);
                             $selectedProduct = $products->firstWhere('id', $selectedProductId);
                             $savedItem = $sale->items->firstWhere('product_id', $selectedProductId);
+                            $unitPrice = old('items.'.$index.'.unit_price', $item['unit_price'] ?? $savedItem?->unit_price ?? $selectedProduct?->price);
                         @endphp
                         <div class="sale-item-row">
                             <div class="form-field">
@@ -76,6 +78,11 @@
                                 </small>
                             </div>
                             <div class="form-field">
+                                <label for="sale-price-{{ $index }}">BILLING PRICE</label>
+                                <input id="sale-price-{{ $index }}" name="items[{{ $index }}][unit_price]" type="number"
+                                    min="1" max="999999999" step="1" value="{{ $unitPrice }}" required>
+                            </div>
+                            <div class="form-field">
                                 <label for="sale-quantity-{{ $index }}">QUANTITY</label>
                                 <input id="sale-quantity-{{ $index }}" name="items[{{ $index }}][quantity]" type="number"
                                     min="1" max="999999" step="1" value="{{ $item['quantity'] ?? 1 }}" required>
@@ -102,6 +109,11 @@
                                 @endforeach
                             </select>
                             <small class="sale-line-price" data-price-label>Select a product to see its price.</small>
+                        </div>
+                        <div class="form-field">
+                            <label for="sale-price-__INDEX__">BILLING PRICE</label>
+                            <input id="sale-price-__INDEX__" name="items[__INDEX__][unit_price]" type="number"
+                                min="1" max="999999999" step="1" value="" required>
                         </div>
                         <div class="form-field">
                             <label for="sale-quantity-__INDEX__">QUANTITY</label>
@@ -161,7 +173,7 @@
                 <div class="inventory-heading">
                     <div>
                         <h2>Payment</h2>
-                        <p>Sale total and change recalculate from the saved item prices.</p>
+                        <p>Sale total and change recalculate from the billing prices above.</p>
                     </div>
                 </div>
                 <div class="form-field">

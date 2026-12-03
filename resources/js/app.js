@@ -57,9 +57,7 @@ if (posApp) {
     const emptyCart = document.querySelector('#empty-cart');
     const countLabel = document.querySelector('#item-count');
     const totalLabel = document.querySelector('#grand-total');
-    const fulfillmentTypeInput = document.querySelector('#fulfillment-type');
-    const paymentMethodInput = document.querySelector('#payment-method');
-    const salesManagerInput = document.querySelector('#sales-manager');
+    const salesManagerCanSell = posApp.dataset.salesManagerReady === 'true';
     const customerSearchInput = document.querySelector('#customer-search');
     const customerSearchResults = document.querySelector('#customer-search-results');
     const selectedCustomerPanel = document.querySelector('#selected-customer');
@@ -69,8 +67,6 @@ if (posApp) {
     const newCustomerButton = document.querySelector('#show-new-customer');
     const newCustomerForm = document.querySelector('#new-customer-form');
     const customerMessage = document.querySelector('#customer-message');
-    const creditHint = document.querySelector('#credit-hint');
-    const deliveryHint = document.querySelector('#delivery-hint');
     const cashPaymentFields = document.querySelector('#cash-payment-fields');
     const cashInput = document.querySelector('#cash-received');
     const cashRequirementLabel = document.querySelector('#cash-received-requirement');
@@ -170,31 +166,58 @@ if (posApp) {
 
     function updatePayment() {
         const total = cart.total;
-        const isCash = paymentMethodInput.value === 'cash';
-        const received = cashInput.value === '' ? Number.NaN : Number(cashInput.value);
-        const valid = cashInput.value !== '' && Number.isFinite(received) && received >= total;
-        const isCredit = paymentMethodInput.value === 'credit';
-        const isDelivery = fulfillmentTypeInput.value === 'delivery';
+        const hasCustomer = Boolean(selectedCustomer);
+        const receivedValue = cashInput.value.trim();
+        const received = receivedValue === '' ? 0 : Number(receivedValue);
+        const creditAvailable = Number(selectedCustomer?.credit_balance ?? 0);
+        const creditApplied = Math.min(creditAvailable, total);
+        const balanceAfterCredit = Math.max(0, total - creditApplied);
+        const valid = Number.isInteger(received)
+            && received >= 0
+            && (hasCustomer || (receivedValue !== '' && received >= total));
 
-        cashPaymentFields.hidden = !isCash;
-        cashInput.required = isCash;
-        cashRequirementLabel.textContent = isCash ? 'required' : 'optional';
-        creditHint.hidden = !isCredit;
-        deliveryHint.hidden = !isDelivery || Boolean(selectedCustomer);
-        changeLabel.textContent = formatRupee(valid ? received - total : 0);
+        cashPaymentFields.hidden = false;
+        cashInput.required = !hasCustomer;
+        cashRequirementLabel.textContent = hasCustomer ? 'optional' : 'required';
+
+        const previewLabel = changeLabel.closest('.change-row').querySelector('span');
+        if (hasCustomer) {
+            const balanceDue = Math.max(0, balanceAfterCredit - received);
+            const creditAdded = Math.max(0, received - balanceAfterCredit);
+            if (creditAdded > 0) {
+                previewLabel.textContent = 'Customer credit added';
+                changeLabel.textContent = formatRupee(creditAdded);
+            } else if (balanceDue > 0) {
+                previewLabel.textContent = 'Balance due';
+                changeLabel.textContent = formatRupee(balanceDue);
+            } else if (creditApplied > 0) {
+                previewLabel.textContent = 'Customer credit used';
+                changeLabel.textContent = formatRupee(creditApplied);
+            } else {
+                previewLabel.textContent = 'Balance due';
+                changeLabel.textContent = formatRupee(0);
+            }
+        } else {
+            previewLabel.textContent = 'Change';
+            changeLabel.textContent = formatRupee(valid ? received - total : 0);
+        }
+
         checkoutButton.disabled = total <= 0
             || pendingCartUpdates.size > 0
-            || !salesManagerInput.value
-            || (isCash && !valid)
-            || (isCredit && !selectedCustomer)
-            || (isDelivery && !selectedCustomer);
+            || !salesManagerCanSell
+            || !valid;
     }
 
     function selectCustomer(customer) {
         selectedCustomer = customer;
         selectedCustomerName.textContent = customer?.name ?? '';
         selectedCustomerDetails.textContent = customer
-            ? [customer.phone, customer.address, customer.phone ? `WhatsApp receipts ${customer.whatsapp_opt_in ? 'on' : 'off'}` : null].filter(Boolean).join(' · ')
+            ? [
+                customer.phone,
+                customer.address,
+                `Credit available ${formatRupee(customer.credit_balance ?? 0)}`,
+                customer.phone ? `WhatsApp receipts ${customer.whatsapp_opt_in ? 'on' : 'off'}` : null,
+            ].filter(Boolean).join(' · ')
             : '';
         selectedCustomerPanel.hidden = !customer;
         customerSearchInput.closest('.customer-search-wrap').hidden = Boolean(customer);
@@ -623,9 +646,6 @@ if (posApp) {
     });
 
     cashInput.addEventListener('input', updatePayment);
-    fulfillmentTypeInput.addEventListener('change', updatePayment);
-    paymentMethodInput.addEventListener('change', updatePayment);
-    salesManagerInput.addEventListener('change', updatePayment);
 
     function prepareReceipt(receipt) {
         document.querySelector('#receipt-number').textContent = receipt.receipt_number;
@@ -654,8 +674,20 @@ if (posApp) {
         document.querySelector('#receipt-total').textContent = formatRupee(receipt.total);
         document.querySelector('#receipt-total-label').textContent = receipt.payment_method === 'credit' ? 'Sale total' : 'Total';
         const creditDetails = document.querySelector('#receipt-credit-details');
-        creditDetails.hidden = receipt.payment_method !== 'credit';
+        creditDetails.hidden = receipt.payment_method !== 'credit'
+            && receipt.customer_credit_applied === 0
+            && receipt.customer_credit_added === 0
+            && receipt.customer_debt_paid === 0;
         document.querySelector('#receipt-balance-due').textContent = formatRupee(receipt.balance_due);
+        document.querySelector('#receipt-customer-credit-applied').textContent = formatRupee(receipt.customer_credit_applied);
+        document.querySelector('#receipt-customer-debt-paid').textContent = formatRupee(receipt.customer_debt_paid);
+        document.querySelector('#receipt-customer-credit-added').textContent = formatRupee(receipt.customer_credit_added);
+        document.querySelector('#receipt-customer-credit-balance').textContent = formatRupee(receipt.customer_credit_balance);
+        document.querySelector('#receipt-balance-due-row').hidden = receipt.balance_due === 0;
+        document.querySelector('#receipt-customer-credit-applied-row').hidden = receipt.customer_credit_applied === 0;
+        document.querySelector('#receipt-customer-debt-paid-row').hidden = receipt.customer_debt_paid === 0;
+        document.querySelector('#receipt-customer-credit-added-row').hidden = receipt.customer_credit_added === 0;
+        document.querySelector('#receipt-customer-credit-balance-row').hidden = !receipt.customer_name;
 
         const customerDetails = document.querySelector('#receipt-customer-details');
         const customerFields = [
@@ -700,44 +732,26 @@ if (posApp) {
         });
 
         const cashDetails = document.querySelector('#receipt-cash-details');
-        cashDetails.hidden = receipt.payment_method !== 'cash';
+        cashDetails.hidden = receipt.cash_received === 0
+            || (receipt.payment_method !== 'cash' && receipt.payment_method !== 'credit');
         document.querySelector('#receipt-cash-received').textContent = formatRupee(receipt.cash_received);
         document.querySelector('#receipt-change-due').textContent = formatRupee(receipt.change_due);
+        document.querySelector('#receipt-change-row').hidden = Boolean(receipt.customer_name) || receipt.payment_method !== 'cash';
     }
 
     printReceiptButton.addEventListener('click', () => window.print());
 
     checkoutButton.addEventListener('click', async () => {
-        if (!salesManagerInput.checkValidity()) {
-            salesManagerInput.reportValidity();
-            return;
-        }
-
-        if (paymentMethodInput.value === 'credit' && !selectedCustomer) {
-            showMessage('Select or add a regular customer before recording a credit sale.');
-            return;
-        }
-
-        if (fulfillmentTypeInput.value === 'delivery' && !selectedCustomer) {
-            showMessage('Delivery requires selecting a regular customer.');
-            return;
-        }
-
-        if (paymentMethodInput.value === 'cash' && cashInput.value.trim() === '') {
+        if (!cashInput.checkValidity()) {
             cashInput.reportValidity();
-            showMessage('Enter the amount received in cash.');
+            showMessage(selectedCustomer
+                ? 'Enter a whole-number cash amount, or leave it blank.'
+                : 'Enter the amount received in cash.');
             return;
         }
 
-        const values = {
-            fulfillment_type: fulfillmentTypeInput.value,
-            payment_method: paymentMethodInput.value,
-            sales_manager_id: salesManagerInput.value,
-        };
+        const values = { cash_received: cashInput.value };
         if (selectedCustomer) values.customer_id = selectedCustomer.id;
-        if (paymentMethodInput.value === 'cash') {
-            values.cash_received = cashInput.value;
-        }
         checkoutButton.disabled = true;
         checkoutButton.querySelector('span:first-child').textContent = 'Saving sale...';
 
@@ -747,18 +761,30 @@ if (posApp) {
             printReceiptButton.hidden = false;
             cart = { items: [], total: 0, count: 0 };
             cashInput.value = '';
-            fulfillmentTypeInput.value = 'walk_in';
-            paymentMethodInput.value = 'cash';
             selectCustomer(null);
             customerSearchInput.value = '';
             renderCart();
-            const changeMessage = result.payment_method === 'cash'
-                ? ` Change: ${formatRupee(result.change_due)}.`
-                : '';
+            const paymentMessages = [
+                result.payment_method === 'cash' && !result.customer_name
+                    ? `Change: ${formatRupee(result.change_due)}.`
+                    : '',
+                result.customer_credit_applied > 0
+                    ? `Customer credit used: ${formatRupee(result.customer_credit_applied)}.`
+                    : '',
+                result.balance_due > 0
+                    ? `Balance due: ${formatRupee(result.balance_due)}.`
+                    : '',
+                result.customer_debt_paid > 0
+                    ? `Previous debt paid: ${formatRupee(result.customer_debt_paid)}.`
+                    : '',
+                result.customer_credit_added > 0
+                    ? `Added to customer credit: ${formatRupee(result.customer_credit_added)}.`
+                    : '',
+            ].filter(Boolean).join(' ');
             const whatsappMessage = result.whatsapp?.status === 'skipped' && !result.customer_phone
                 ? ''
                 : ` ${result.whatsapp?.message ?? ''}`;
-            showMessage(`${result.message} Receipt ${result.receipt_number}.${changeMessage}${whatsappMessage}`);
+            showMessage(`${result.message} Receipt ${result.receipt_number}. ${paymentMessages}${whatsappMessage}`);
             if (document.querySelector('#pos-app').dataset.autoPrint === '1') window.print();
         } catch (error) {
             showMessage(error.message);
@@ -799,7 +825,7 @@ if (saleEditForm) {
         });
     };
 
-    const updatePriceLabel = (productSelect) => {
+    const updatePriceLabel = (productSelect, updatePriceInput = false) => {
         const priceLabel = productSelect.closest('.form-field').querySelector('[data-price-label]');
         const selectedOption = productSelect.selectedOptions[0];
         const unitPrice = selectedOption?.dataset.unitPrice;
@@ -807,6 +833,11 @@ if (saleEditForm) {
         priceLabel.textContent = unitPrice
             ? `${selectedOption.dataset.priceLabel}: ₹${Number(unitPrice).toLocaleString('en-IN')}`
             : 'Select a product to see its price.';
+
+        if (updatePriceInput) {
+            const priceInput = productSelect.closest('.sale-item-row').querySelector('input[name$="[unit_price]"]');
+            priceInput.value = unitPrice ?? '';
+        }
     };
 
     saleEditForm.querySelector('#add-sale-item').addEventListener('click', () => {
@@ -829,7 +860,7 @@ if (saleEditForm) {
 
     saleItemsList.addEventListener('change', (event) => {
         if (event.target.matches('select[name^="items["]')) {
-            updatePriceLabel(event.target);
+            updatePriceLabel(event.target, true);
         }
     });
 

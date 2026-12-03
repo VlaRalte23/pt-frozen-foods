@@ -22,6 +22,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'total',
     'cash_received',
     'change_due',
+    'customer_credit_applied',
+    'customer_credit_added',
+    'customer_debt_paid',
     'whatsapp_status',
 ])]
 class Sale extends Model
@@ -32,6 +35,9 @@ class Sale extends Model
             'total' => 'integer',
             'cash_received' => 'integer',
             'change_due' => 'integer',
+            'customer_credit_applied' => 'integer',
+            'customer_credit_added' => 'integer',
+            'customer_debt_paid' => 'integer',
         ];
     }
 

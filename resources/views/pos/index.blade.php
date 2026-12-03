@@ -18,7 +18,8 @@
         </div>
     </section>
 
-    <div class="pos-layout" id="pos-app" data-auto-print="{{ $settings['auto_print'] }}">
+    <div class="pos-layout" id="pos-app" data-auto-print="{{ $settings['auto_print'] }}"
+        data-sales-manager-ready="{{ $salesManagerInactive ? 'false' : 'true' }}">
         <section class="panel scan-panel">
             <div class="panel-heading">
                 <div class="step-number">1</div>
@@ -61,34 +62,15 @@
                 <div class="step-number">3</div>
                 <div>
                     <h2>Payment</h2>
-                    <p>Choose how the customer pays</p>
+                    <p>Regular customers can pay partially or use their store credit</p>
                 </div>
             </div>
             <div class="total-box">
                 <span>TOTAL TO PAY</span>
                 <strong id="grand-total">₹ 0</strong>
             </div>
-            <label class="field-label" for="fulfillment-type">ORDER TYPE</label>
-            <select id="fulfillment-type" class="payment-method-select">
-                <option value="walk_in">Walk-in</option>
-                <option value="delivery">Delivery</option>
-            </select>
-            <label class="field-label" for="payment-method">PAYMENT METHOD</label>
-            <select id="payment-method" class="payment-method-select">
-                <option value="cash">Cash</option>
-                <option value="gpay">GPay</option>
-                <option value="bank_transfer">Bank transfer</option>
-                <option value="credit">Credit / pay later</option>
-            </select>
-            <label class="field-label" for="sales-manager">SALES MANAGER</label>
-            <select id="sales-manager" name="sales_manager_id" class="payment-method-select" required>
-                <option value="">Choose a sales manager</option>
-                @foreach ($salesManagers as $salesManager)
-                    <option value="{{ $salesManager->id }}">{{ $salesManager->name }}</option>
-                @endforeach
-            </select>
-            @if ($salesManagers->isEmpty())
-                <p class="help-text">Ask the owner to add a sales manager before completing a sale.</p>
+            @if ($salesManagerInactive)
+                <p class="help-text" role="alert">Your sales manager profile is inactive. Ask the owner to reactivate it before completing a sale.</p>
             @endif
             <section class="customer-details" aria-labelledby="customer-details-title">
                 <h3 id="customer-details-title">Customer <span>optional</span></h3>
@@ -123,8 +105,6 @@
                         <div id="customer-message" class="field-error" role="status" hidden></div>
                     </form>
                 </div>
-                <p id="credit-hint" class="help-text" hidden>Credit sales must be assigned to a regular customer. The full balance will appear in Customer Debts.</p>
-                <p id="delivery-hint" class="help-text" hidden>Delivery requires a regular customer. Select or add a customer.</p>
             </section>
             <div id="cash-payment-fields">
                 <label class="field-label" for="cash-received">CASH RECEIVED <span id="cash-received-requirement">required</span></label>
@@ -185,11 +165,15 @@
             <strong id="receipt-total"></strong>
         </div>
         <div id="receipt-credit-details" class="receipt-cash-details" hidden>
-            <div><span>Balance due</span><strong id="receipt-balance-due"></strong></div>
+            <div id="receipt-customer-credit-applied-row" hidden><span>Customer credit used</span><strong id="receipt-customer-credit-applied"></strong></div>
+            <div id="receipt-customer-debt-paid-row" hidden><span>Previous debt paid</span><strong id="receipt-customer-debt-paid"></strong></div>
+            <div id="receipt-customer-credit-added-row" hidden><span>Customer credit added</span><strong id="receipt-customer-credit-added"></strong></div>
+            <div id="receipt-balance-due-row" hidden><span>Balance due</span><strong id="receipt-balance-due"></strong></div>
+            <div id="receipt-customer-credit-balance-row" hidden><span>Credit balance</span><strong id="receipt-customer-credit-balance"></strong></div>
         </div>
         <div id="receipt-cash-details" class="receipt-cash-details">
             <div><span>Cash received</span><strong id="receipt-cash-received"></strong></div>
-            <div><span>Change</span><strong id="receipt-change-due"></strong></div>
+            <div id="receipt-change-row"><span>Change</span><strong id="receipt-change-due"></strong></div>
         </div>
         <footer class="receipt-footer">{{ $settings['receipt_footer'] }}</footer>
     </section>

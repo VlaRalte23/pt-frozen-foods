@@ -44,11 +44,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/customers/{customer}/payments', [CustomerController::class, 'recordPayment'])->name('customers.payments.store');
     });
 
+    Route::middleware('role:owner,manager,sales_manager')->group(function () {
+        Route::get('/sales/{sale}/edit', [SalesController::class, 'edit'])->name('sales.edit');
+        Route::put('/sales/{sale}', [SalesController::class, 'update'])->name('sales.update');
+    });
+
     Route::middleware('role:owner')->group(function () {
         Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
-        Route::get('/sales/{sale}/edit', [SalesController::class, 'edit'])->name('sales.edit');
-        Route::put('/sales/{sale}', [SalesController::class, 'update'])->name('sales.update');
         Route::delete('/sales/{sale}', [SalesController::class, 'destroy'])->name('sales.destroy');
         Route::get('/customers/{customer}/edit', [CustomerController::class, 'edit'])->name('customers.edit');
         Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');

@@ -58,12 +58,14 @@ class CustomerDebtWorkflowTest extends TestCase
         ])
             ->assertCreated()
             ->assertJsonPath('customer.name', 'North Market')
-            ->assertJsonPath('customer.phone', '08123456789');
+            ->assertJsonPath('customer.phone', '08123456789')
+            ->assertJsonPath('customer.credit_balance', 0);
 
         $this->getJson(route('customers.search', ['q' => 'North']))
             ->assertOk()
             ->assertJsonCount(1, 'customers')
-            ->assertJsonPath('customers.0.name', 'North Market');
+            ->assertJsonPath('customers.0.name', 'North Market')
+            ->assertJsonPath('customers.0.credit_balance', 0);
 
         $this->assertDatabaseHas('customers', [
             'name' => 'North Market',
@@ -134,6 +136,263 @@ class CustomerDebtWorkflowTest extends TestCase
             'change_due' => 0,
         ]);
         $this->assertSame(1, $product->fresh()->stock);
+    }
+
+    public function test_regular_customer_can_leave_cash_received_blank_and_owes_the_sale_total(): void
+    {
+        $seller = User::factory()->create(['role' => 'manager']);
+        $customer = Customer::query()->create(['name' => 'North Market']);
+        $product = Product::query()->create([
+            'barcode' => '899100000401',
+            'name' => 'Frozen Fish',
+            'price' => 1000,
+            'unit_cost' => 700,
+            'stock' => 2,
+        ]);
+        $this->actingAs($seller);
+        $this->postJson(route('cart.items.add'), ['barcode' => $product->barcode])->assertOk();
+
+        $this->postJson(route('sales.store'), ['customer_id' => $customer->id])
+            ->assertOk()
+            ->assertJsonPath('payment_method', 'credit')
+            ->assertJsonPath('cash_received', 0)
+            ->assertJsonPath('balance_due', 1000);
+
+        $this->assertDatabaseHas('sales', [
+            'customer_id' => $customer->id,
+            'payment_method' => 'credit',
+            'total' => 1000,
+            'cash_received' => 0,
+        ]);
+        $this->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertSee('₹1,000');
+    }
+
+    public function test_partial_cash_checkout_leaves_the_remainder_as_customer_debt(): void
+    {
+        $seller = User::factory()->create(['role' => 'manager']);
+        $customer = Customer::query()->create(['name' => 'North Market']);
+        $product = Product::query()->create([
+            'barcode' => '899100000402',
+            'name' => 'Frozen Fish',
+            'price' => 1000,
+            'unit_cost' => 700,
+            'stock' => 2,
+        ]);
+        $this->actingAs($seller);
+        $this->postJson(route('cart.items.add'), ['barcode' => $product->barcode])->assertOk();
+
+        $this->postJson(route('sales.store'), [
+            'customer_id' => $customer->id,
+            'cash_received' => 400,
+        ])
+            ->assertOk()
+            ->assertJsonPath('payment_method', 'credit')
+            ->assertJsonPath('cash_received', 400)
+            ->assertJsonPath('balance_due', 600);
+
+        $this->assertDatabaseHas('sales', [
+            'customer_id' => $customer->id,
+            'payment_method' => 'credit',
+            'total' => 1000,
+            'cash_received' => 400,
+        ]);
+        $this->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertSee('₹600');
+
+        $this->post(route('customers.payments.store', $customer), [
+            'sale_id' => Sale::query()->where('customer_id', $customer->id)->firstOrFail()->id,
+            'amount' => 600,
+            'payment_method' => 'cash',
+        ])->assertRedirect(route('customers.show', $customer));
+
+        $this->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertSee('BALANCE DUE')
+            ->assertSee('₹0');
+    }
+
+    public function test_customer_overpayment_is_added_to_their_credit_balance_instead_of_change(): void
+    {
+        $seller = User::factory()->create(['role' => 'manager']);
+        $customer = Customer::query()->create(['name' => 'North Market']);
+        $product = Product::query()->create([
+            'barcode' => '899100000403',
+            'name' => 'Frozen Fish',
+            'price' => 1000,
+            'unit_cost' => 700,
+            'stock' => 2,
+        ]);
+        $this->actingAs($seller);
+        $this->postJson(route('cart.items.add'), ['barcode' => $product->barcode])->assertOk();
+
+        $this->postJson(route('sales.store'), [
+            'customer_id' => $customer->id,
+            'cash_received' => 1400,
+        ])
+            ->assertOk()
+            ->assertJsonPath('payment_method', 'cash')
+            ->assertJsonPath('change_due', 0)
+            ->assertJsonPath('customer_credit_added', 400)
+            ->assertJsonPath('customer_credit_balance', 400);
+
+        $this->assertDatabaseHas('customers', [
+            'id' => $customer->id,
+            'credit_balance' => 400,
+        ]);
+        $this->assertDatabaseHas('sales', [
+            'customer_id' => $customer->id,
+            'customer_credit_added' => 400,
+            'change_due' => 0,
+        ]);
+        $this->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertSee('CUSTOMER CREDIT')
+            ->assertSee('₹400');
+        $this->get(route('customers.index'))
+            ->assertOk()
+            ->assertSee('STORE CREDIT')
+            ->assertSee('₹400');
+    }
+
+    public function test_customer_overpayment_pays_existing_debt_before_becoming_store_credit(): void
+    {
+        $seller = User::factory()->create(['role' => 'manager']);
+        $customer = Customer::query()->create(['name' => 'North Market']);
+        $debtSale = $this->createCreditSale($customer, $seller);
+        $debtSale->update(['total' => 200]);
+        $product = Product::query()->create([
+            'barcode' => '899100000406',
+            'name' => 'Frozen Fish',
+            'price' => 1000,
+            'unit_cost' => 700,
+            'stock' => 2,
+        ]);
+        $this->actingAs($seller);
+        $this->postJson(route('cart.items.add'), ['barcode' => $product->barcode])->assertOk();
+
+        $this->postJson(route('sales.store'), [
+            'customer_id' => $customer->id,
+            'cash_received' => 1400,
+        ])
+            ->assertOk()
+            ->assertJsonPath('customer_debt_paid', 200)
+            ->assertJsonPath('customer_credit_added', 200)
+            ->assertJsonPath('customer_credit_balance', 200);
+
+        $this->assertDatabaseHas('customer_payments', [
+            'customer_id' => $customer->id,
+            'sale_id' => $debtSale->id,
+            'user_id' => $seller->id,
+            'amount' => 200,
+            'payment_method' => 'cash',
+        ]);
+        $this->assertDatabaseHas('sales', [
+            'customer_id' => $customer->id,
+            'customer_debt_paid' => 200,
+            'customer_credit_added' => 200,
+        ]);
+        $this->assertDatabaseHas('customers', [
+            'id' => $customer->id,
+            'credit_balance' => 200,
+        ]);
+        $this->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertSee('BALANCE DUE')
+            ->assertSee('₹0')
+            ->assertSee('CUSTOMER CREDIT')
+            ->assertSee('₹200');
+
+        $newSale = Sale::query()
+            ->where('customer_id', $customer->id)
+            ->where('customer_debt_paid', 200)
+            ->firstOrFail();
+        $this->get(route('sales.index'))
+            ->assertOk()
+            ->assertSee('Previous debt paid ₹200');
+        $this->get(route('sales.invoice', $newSale))
+            ->assertOk()
+            ->assertSee('Previous debt paid')
+            ->assertSee('₹200');
+    }
+
+    public function test_existing_customer_credit_is_applied_to_the_next_sale_before_new_debt(): void
+    {
+        $seller = User::factory()->create(['role' => 'manager']);
+        $customer = Customer::query()->create([
+            'name' => 'North Market',
+            'credit_balance' => 300,
+        ]);
+        $product = Product::query()->create([
+            'barcode' => '899100000404',
+            'name' => 'Frozen Fish',
+            'price' => 1000,
+            'unit_cost' => 700,
+            'stock' => 2,
+        ]);
+        $this->actingAs($seller);
+        $this->postJson(route('cart.items.add'), ['barcode' => $product->barcode])->assertOk();
+
+        $this->postJson(route('sales.store'), [
+            'customer_id' => $customer->id,
+            'cash_received' => 200,
+        ])
+            ->assertOk()
+            ->assertJsonPath('payment_method', 'credit')
+            ->assertJsonPath('customer_credit_applied', 300)
+            ->assertJsonPath('customer_credit_balance', 0)
+            ->assertJsonPath('balance_due', 500);
+
+        $this->assertDatabaseHas('customers', [
+            'id' => $customer->id,
+            'credit_balance' => 0,
+        ]);
+        $this->assertDatabaseHas('sales', [
+            'customer_id' => $customer->id,
+            'customer_credit_applied' => 300,
+            'cash_received' => 200,
+        ]);
+        $this->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertSee('₹500');
+    }
+
+    public function test_existing_customer_credit_can_cover_a_sale_without_cash_received(): void
+    {
+        $seller = User::factory()->create(['role' => 'manager']);
+        $customer = Customer::query()->create([
+            'name' => 'North Market',
+            'credit_balance' => 1000,
+        ]);
+        $product = Product::query()->create([
+            'barcode' => '899100000405',
+            'name' => 'Frozen Fish',
+            'price' => 1000,
+            'unit_cost' => 700,
+            'stock' => 2,
+        ]);
+        $this->actingAs($seller);
+        $this->postJson(route('cart.items.add'), ['barcode' => $product->barcode])->assertOk();
+
+        $this->postJson(route('sales.store'), ['customer_id' => $customer->id])
+            ->assertOk()
+            ->assertJsonPath('payment_method', 'credit')
+            ->assertJsonPath('customer_credit_applied', 1000)
+            ->assertJsonPath('customer_credit_balance', 0)
+            ->assertJsonPath('balance_due', 0);
+
+        $this->assertDatabaseHas('sales', [
+            'customer_id' => $customer->id,
+            'customer_credit_applied' => 1000,
+            'cash_received' => 0,
+        ]);
+        $this->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertSee('BALANCE DUE')
+            ->assertSee('CUSTOMER CREDIT')
+            ->assertSee('₹0');
     }
 
     public function test_manager_can_record_partial_and_full_debt_payments(): void
@@ -207,6 +466,7 @@ class CustomerDebtWorkflowTest extends TestCase
             ->assertSee('North Market')
             ->assertSee('RECENT PURCHASES')
             ->assertSee('09 Nov 2026, 03:13 pm')
+            ->assertSee('1.</strong> 09 Nov 2026, 03:13 pm', false)
             ->assertDontSee('IST')
             ->assertSee('Frozen Dumplings × 2')
             ->assertSee('₹1,000')
@@ -218,6 +478,106 @@ class CustomerDebtWorkflowTest extends TestCase
             ->assertSee('North Market')
             ->assertSee('Credit')
             ->assertSee('Due ₹750');
+    }
+
+    public function test_customer_recent_purchases_show_four_newest_sales_and_link_to_full_history(): void
+    {
+        $manager = User::factory()->create(['role' => 'manager']);
+        $salesManager = SalesManager::query()->create(['name' => 'Recent Purchases Manager']);
+        $customerWithMoreSales = Customer::query()->create(['name' => 'North Market']);
+        $customerWithFourSales = Customer::query()->create(['name' => 'South Market']);
+        $recentSaleIds = [];
+        $fourSaleIds = [];
+        $createSale = function (Customer $customer) use ($manager, $salesManager): Sale {
+            return Sale::query()->create([
+                'user_id' => $manager->id,
+                'sales_manager_id' => $salesManager->id,
+                'sales_manager_name' => $salesManager->name,
+                'sold_by_name' => $manager->name,
+                'customer_id' => $customer->id,
+                'customer_name' => $customer->name,
+                'payment_method' => 'credit',
+                'total' => 1000,
+                'cash_received' => 0,
+                'change_due' => 0,
+            ]);
+        };
+
+        foreach (range(1, 5) as $day) {
+            $this->travelTo(sprintf('2026-12-%02d 09:00:00', $day));
+            $recentSaleIds[] = $createSale($customerWithMoreSales)->id;
+        }
+
+        foreach (range(6, 9) as $day) {
+            $this->travelTo(sprintf('2026-12-%02d 09:00:00', $day));
+            $fourSaleIds[] = $createSale($customerWithFourSales)->id;
+        }
+
+        $this->travelBack();
+        $this->actingAs($manager);
+
+        $response = $this->get(route('customers.index'));
+
+        $response->assertOk()
+            ->assertViewHas('customers', function ($customers) use ($customerWithMoreSales, $customerWithFourSales, $recentSaleIds, $fourSaleIds): bool {
+                $recentCustomer = $customers->getCollection()->firstWhere('id', $customerWithMoreSales->id);
+                $fourSaleCustomer = $customers->getCollection()->firstWhere('id', $customerWithFourSales->id);
+
+                return $recentCustomer?->sales->pluck('id')->all() === array_slice(array_reverse($recentSaleIds), 0, 4)
+                    && $fourSaleCustomer?->sales->pluck('id')->all() === array_reverse($fourSaleIds);
+            })
+            ->assertSee('Show more')
+            ->assertSee(route('customers.show', $customerWithMoreSales).'#customer-sales-history')
+            ->assertDontSee(route('customers.show', $customerWithFourSales).'#customer-sales-history');
+    }
+
+    public function test_customer_and_sales_lists_are_sorted_by_most_recent_sale_datetime(): void
+    {
+        $manager = User::factory()->create(['role' => 'manager']);
+        $salesManager = SalesManager::query()->create(['name' => 'Sort Manager']);
+        $olderCustomer = Customer::query()->create(['name' => 'Older Market']);
+        $recentCustomer = Customer::query()->create(['name' => 'Recent Market']);
+        $customerWithoutSales = Customer::query()->create(['name' => 'No Sales Market']);
+
+        $this->travelTo('2026-12-01 09:00:00');
+        $olderSale = Sale::query()->create([
+            'user_id' => $manager->id,
+            'sales_manager_id' => $salesManager->id,
+            'sales_manager_name' => $salesManager->name,
+            'customer_id' => $olderCustomer->id,
+            'payment_method' => 'credit',
+            'total' => 1000,
+            'cash_received' => 0,
+            'change_due' => 0,
+        ]);
+        $this->travelTo('2026-12-02 15:30:00');
+        $recentSale = Sale::query()->create([
+            'user_id' => $manager->id,
+            'sales_manager_id' => $salesManager->id,
+            'sales_manager_name' => $salesManager->name,
+            'customer_id' => $recentCustomer->id,
+            'payment_method' => 'credit',
+            'total' => 1200,
+            'cash_received' => 0,
+            'change_due' => 0,
+        ]);
+        $this->travelBack();
+        $this->actingAs($manager);
+
+        $this->get(route('customers.index'))
+            ->assertOk()
+            ->assertViewHas('customers', fn ($customers): bool => $customers->getCollection()->pluck('id')->all() === [
+                $recentCustomer->id,
+                $olderCustomer->id,
+                $customerWithoutSales->id,
+            ]);
+
+        $this->get(route('sales.index'))
+            ->assertOk()
+            ->assertViewHas('sales', fn ($sales): bool => $sales->getCollection()->pluck('id')->all() === [
+                $recentSale->id,
+                $olderSale->id,
+            ]);
     }
 
     public function test_owner_can_edit_customer_details_without_changing_historical_sale_snapshots(): void

@@ -42,9 +42,9 @@
                             <th>PRODUCTS SOLD</th>
                             <th>SALES MANAGER</th>
                             <th>PAYMENT</th>
-                            <th>TOTAL</th>
+                            <th>SALE TOTAL</th>
                             <th>INVOICE</th>
-                            @if ($isOwner)
+                            @if ($canEditSales)
                                 <th>ACTIONS</th>
                             @endif
                         </tr>
@@ -69,7 +69,14 @@
                                 </td>
                                 <td class="sales-products-cell">
                                     @foreach ($sale->items as $item)
-                                        <span><strong>{{ $item->product_name }}</strong> × {{ $item->quantity }}</span>
+                                        <span>
+                                            <strong>{{ $item->product_name }}</strong> × {{ $item->quantity }}
+                                            <span class="sales-secondary">
+                                                MRP ₹{{ number_format($item->product->mrp, 0, '.', ',') }} ·
+                                                New price ₹{{ number_format($item->unit_price, 0, '.', ',') }} each
+                                            </span>
+                                            <span class="sales-line-total">Total ₹{{ number_format($item->line_total, 0, '.', ',') }}</span>
+                                        </span>
                                     @endforeach
                                 </td>
                                 <td>
@@ -79,25 +86,36 @@
                                 <td>
                                     {{ $sale->payment_method === 'credit' ? 'Credit' : ucfirst(str_replace('_', ' ', $sale->payment_method)) }}
                                     @if ($sale->payment_method === 'credit')
-                                        <span class="sales-secondary">Due ₹{{ number_format(max(0, $sale->total - (int) $sale->payments_total), 0, '.', ',') }}</span>
+                                        <span class="sales-secondary">Due ₹{{ number_format(max(0, $sale->total - $sale->cash_received - $sale->customer_credit_applied - (int) $sale->payments_total), 0, '.', ',') }}</span>
+                                    @endif
+                                    @if ($sale->customer_credit_applied > 0)
+                                        <span class="sales-secondary">Credit used ₹{{ number_format($sale->customer_credit_applied, 0, '.', ',') }}</span>
+                                    @endif
+                                    @if ($sale->customer_debt_paid > 0)
+                                        <span class="sales-secondary">Previous debt paid ₹{{ number_format($sale->customer_debt_paid, 0, '.', ',') }}</span>
+                                    @endif
+                                    @if ($sale->customer_credit_added > 0)
+                                        <span class="sales-secondary">Credit added ₹{{ number_format($sale->customer_credit_added, 0, '.', ',') }}</span>
                                     @endif
                                 </td>
-                                <td><strong>₹{{ number_format($sale->total, 0, '.', ',') }}</strong></td>
+                                <td class="sales-total-cell"><strong>₹{{ number_format($sale->total, 0, '.', ',') }}</strong></td>
                                 <td>
                                     <a class="button button-secondary sales-invoice-button"
                                         href="{{ route('sales.invoice', ['sale' => $sale, 'print' => 1]) }}"
                                         target="_blank" rel="noopener">Print invoice</a>
                                 </td>
-                                @if ($isOwner)
+                                @if ($canEditSales)
                                     <td>
                                         <div class="customer-actions">
                                             <a class="button button-secondary" href="{{ route('sales.edit', $sale) }}">Edit</a>
-                                            <form action="{{ route('sales.destroy', $sale) }}" method="POST"
-                                                onsubmit="return confirm('Permanently delete this sale? Sold stock will be returned to inventory. This cannot be undone.')">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button class="button button-danger" type="submit">Delete invoice</button>
-                                            </form>
+                                            @if ($isOwner)
+                                                <form action="{{ route('sales.destroy', $sale) }}" method="POST"
+                                                    onsubmit="return confirm('Permanently delete this sale? Sold stock will be returned to inventory. This cannot be undone.')">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button class="button button-danger" type="submit">Delete invoice</button>
+                                                </form>
+                                            @endif
                                         </div>
                                     </td>
                                 @endif

@@ -48,10 +48,23 @@
     </table>
 
     <p class="total">Total: ₹{{ number_format($sale->total, 0, '.', ',') }}</p>
-    @if ($sale->payment_method === 'cash')
-        <p class="total">Cash received: ₹{{ number_format($sale->cash_received, 0, '.', ',') }} · Change: ₹{{ number_format($sale->change_due, 0, '.', ',') }}</p>
-    @elseif ($sale->payment_method === 'credit')
-        <p class="total">Balance due: ₹{{ number_format($sale->total, 0, '.', ',') }}</p>
+    @if ($sale->cash_received > 0)
+        <p class="total">Cash received: ₹{{ number_format($sale->cash_received, 0, '.', ',') }}</p>
+    @endif
+    @if ($sale->customer_credit_applied > 0)
+        <p class="total">Customer credit used: ₹{{ number_format($sale->customer_credit_applied, 0, '.', ',') }}</p>
+    @endif
+    @if ($sale->customer_debt_paid > 0)
+        <p class="total">Previous debt paid: ₹{{ number_format($sale->customer_debt_paid, 0, '.', ',') }}</p>
+    @endif
+    @if ($sale->payment_method === 'credit')
+        <p class="total">Balance due: ₹{{ number_format(max(0, $sale->total - $sale->cash_received - $sale->customer_credit_applied), 0, '.', ',') }}</p>
+    @endif
+    @if ($sale->customer_credit_added > 0)
+        <p class="total">Customer credit added: ₹{{ number_format($sale->customer_credit_added, 0, '.', ',') }}</p>
+    @endif
+    @if ($sale->change_due > 0)
+        <p class="total">Change: ₹{{ number_format($sale->change_due, 0, '.', ',') }}</p>
     @endif
     <p class="footer">{{ $settings['receipt_footer'] }}</p>
 </body>

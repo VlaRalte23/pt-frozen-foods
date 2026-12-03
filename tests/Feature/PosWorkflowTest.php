@@ -22,8 +22,9 @@ class PosWorkflowTest extends TestCase
     {
         parent::setUp();
 
-        $this->actingAs(User::factory()->create(['role' => 'manager']));
-        $this->salesManager = SalesManager::query()->create(['name' => 'Checkout Manager']);
+        $user = User::factory()->create(['name' => 'Checkout Manager', 'role' => 'manager']);
+        $this->actingAs($user);
+        $this->salesManager = SalesManager::query()->create(['name' => $user->name]);
     }
 
     public function test_the_stock_screen_loads(): void
@@ -88,7 +89,7 @@ class PosWorkflowTest extends TestCase
         $this->postJson('/cart/items', ['barcode' => $product->barcode])->assertOk();
 
         $this->postJson('/sales', [
-            'sales_manager_id' => $salesManager->id,
+            'sales_manager_id' => $this->salesManager->id,
             'cash_received' => 32000,
             'customer_name' => 'Fresh Foods Store',
             'customer_phone' => '081234567890',
@@ -118,7 +119,7 @@ class PosWorkflowTest extends TestCase
 
     public function test_sales_list_keeps_sales_manager_and_account_names_recorded_at_sale_time(): void
     {
-        $seller = User::factory()->create(['name' => 'Manager Before Rename', 'role' => 'manager']);
+        $seller = User::factory()->create(['name' => 'Assigned Manager', 'role' => 'manager']);
         $product = Product::query()->create([
             'barcode' => '899100000031',
             'name' => 'Frozen Fish',
@@ -126,11 +127,10 @@ class PosWorkflowTest extends TestCase
             'unit_cost' => 16000,
             'stock' => 1,
         ]);
-        $salesManager = SalesManager::query()->create(['name' => 'Assigned Manager']);
+        SalesManager::query()->create(['name' => $seller->name]);
         $this->actingAs($seller);
         $this->postJson('/cart/items', ['barcode' => $product->barcode])->assertOk();
         $this->postJson('/sales', [
-            'sales_manager_id' => $salesManager->id,
             'cash_received' => 24000,
             'customer_name' => 'Market Store',
             'customer_phone' => '081234567890',
@@ -142,7 +142,7 @@ class PosWorkflowTest extends TestCase
         $this->get(route('sales.index'))
             ->assertOk()
             ->assertSee('Assigned Manager')
-            ->assertSee('Recorded by Manager Before Rename')
+            ->assertSee('Recorded by Assigned Manager')
             ->assertDontSee('Recorded by Manager After Rename');
     }
 
@@ -165,11 +165,11 @@ class PosWorkflowTest extends TestCase
             ->assertSee('Customer')
             ->assertSee('optional')
             ->assertSee('REGULAR CUSTOMER')
-            ->assertSee('SALES MANAGER')
-            ->assertSee('ORDER TYPE')
-            ->assertSee('Walk-in')
-            ->assertSee('Delivery')
-            ->assertSee('Delivery requires a regular customer.')
+            ->assertSee('Regular customers can pay partially or use their store credit')
+            ->assertDontSee('name="sales_manager_id"', false)
+            ->assertDontSee('id="fulfillment-type"', false)
+            ->assertDontSee('id="payment-method"', false)
+            ->assertDontSee('Delivery')
             ->assertSee('id="receipt-fulfillment-type"', false)
             ->assertSee('Print receipt')
             ->assertSee('Product')
@@ -213,20 +213,46 @@ class PosWorkflowTest extends TestCase
             ->assertSee('id="receipt-time"', false);
     }
 
-    public function test_checkout_offers_cash_gpay_and_bank_transfer(): void
+    public function test_checkout_uses_fixed_defaults_without_order_payment_or_manager_selectors(): void
     {
         $this->get(route('pos.index'))
             ->assertOk()
-            ->assertSee('PAYMENT METHOD')
-            ->assertSee('SALES MANAGER')
-            ->assertSee('Checkout Manager')
-            ->assertSee('ORDER TYPE')
-            ->assertSee('Walk-in')
-            ->assertSee('Delivery')
-            ->assertSee('Cash')
-            ->assertSee('GPay')
-            ->assertSee('Bank transfer')
-            ->assertSee('Credit / pay later');
+            ->assertDontSee('id="fulfillment-type"', false)
+            ->assertDontSee('id="payment-method"', false)
+            ->assertDontSee('name="sales_manager_id"', false)
+            ->assertSee('data-sales-manager-ready="true"', false)
+            ->assertSee('CASH RECEIVED');
+    }
+
+    public function test_owner_can_complete_sale_without_a_sales_manager_profile(): void
+    {
+        $owner = User::factory()->create(['name' => 'Store Owner', 'role' => 'owner']);
+        $this->actingAs($owner);
+
+        $product = Product::query()->create([
+            'barcode' => '899100000099',
+            'name' => 'Frozen Dumplings',
+            'price' => 12000,
+            'unit_cost' => 8000,
+            'stock' => 2,
+        ]);
+        $this->postJson('/cart/items', ['barcode' => $product->barcode])->assertOk();
+
+        $this->get(route('pos.index'))
+            ->assertOk()
+            ->assertSee('data-sales-manager-ready="true"', false)
+            ->assertDontSee('Your sales manager profile is inactive.');
+
+        $this->checkout(['cash_received' => 13000])
+            ->assertOk()
+            ->assertJsonPath('sales_manager_name', 'Store Owner');
+
+        $salesManager = SalesManager::query()->where('name', $owner->name)->firstOrFail();
+        $this->assertDatabaseHas('sales', [
+            'user_id' => $owner->id,
+            'sales_manager_id' => $salesManager->id,
+            'sales_manager_name' => 'Store Owner',
+        ]);
     }
 
     public function test_cash_checkout_rejects_a_missing_cash_received_amount(): void
@@ -241,7 +267,6 @@ class PosWorkflowTest extends TestCase
         $this->postJson(route('cart.items.add'), ['barcode' => $product->barcode])->assertOk();
 
         $this->postJson(route('sales.store'), [
-            'sales_manager_id' => $this->salesManager->id,
             'payment_method' => 'cash',
         ])
             ->assertUnprocessable()
@@ -561,7 +586,7 @@ class PosWorkflowTest extends TestCase
             'low_stock_threshold' => 12,
         ]);
 
-        $this->actingAs(User::factory()->create(['role' => 'manager']));
+        $this->actingAs(User::factory()->create(['name' => 'Checkout Manager', 'role' => 'manager']));
         $this->postJson('/cart/items', ['barcode' => '899100000001'])
             ->assertOk()
             ->assertJsonPath('cart.count', 1)
@@ -773,7 +798,7 @@ class PosWorkflowTest extends TestCase
         $this->assertSame(1, $product->fresh()->stock);
     }
 
-    public function test_checkout_requires_an_active_sales_manager_selection(): void
+    public function test_checkout_returns_422_when_the_signed_in_account_has_an_inactive_sales_manager(): void
     {
         $product = Product::query()->create([
             'barcode' => '899100000032',
@@ -784,22 +809,23 @@ class PosWorkflowTest extends TestCase
         ]);
         $this->postJson('/cart/items', ['barcode' => $product->barcode])->assertOk();
 
-        $this->postJson('/sales', [
-            'customer_name' => 'Walk-in Customer',
-            'customer_phone' => '081234567890',
-            'customer_address' => 'Jakarta',
-        ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('sales_manager_id');
-
         $this->salesManager->update(['active' => false]);
+
+        $this->get(route('pos.index'))
+            ->assertOk()
+            ->assertSee('data-sales-manager-ready="false"', false)
+            ->assertSee('Your sales manager profile is inactive. Ask the owner to reactivate it before completing a sale.');
+
         $this->checkout([
+            'sales_manager_id' => $this->salesManager->id,
             'customer_name' => 'Walk-in Customer',
             'customer_phone' => '081234567890',
             'customer_address' => 'Jakarta',
         ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors('sales_manager_id');
+            ->assertJsonValidationErrors([
+                'sales_manager_id' => 'Your sales manager profile is inactive. Ask the owner to reactivate it before completing a sale.',
+            ]);
 
         $this->assertSame(0, Sale::query()->count());
         $this->assertSame(1, $product->fresh()->stock);
@@ -905,6 +931,7 @@ class PosWorkflowTest extends TestCase
     public function test_custom_cart_price_is_used_for_checkout_and_profit_without_changing_product_price(): void
     {
         $owner = User::factory()->create(['role' => 'owner']);
+        SalesManager::query()->create(['name' => $owner->name]);
         $product = Product::query()->create([
             'barcode' => 'CUSTOM-PRICE-001',
             'name' => 'Frozen Fish',
@@ -1100,6 +1127,7 @@ class PosWorkflowTest extends TestCase
     public function test_owner_sees_gross_and_net_profit_in_separate_columns(): void
     {
         $owner = User::factory()->create(['role' => 'owner']);
+        SalesManager::query()->create(['name' => $owner->name]);
         $product = Product::query()->create([
             'barcode' => '899100000006',
             'name' => 'Frozen Shrimp',
@@ -1341,10 +1369,6 @@ class PosWorkflowTest extends TestCase
      */
     private function checkout(array $values = []): TestResponse
     {
-        $values = array_merge([
-            'sales_manager_id' => $this->salesManager->id,
-        ], $values);
-
         if (($values['payment_method'] ?? 'cash') === 'cash' && ! array_key_exists('cash_received', $values)) {
             $cart = session('cart', []);
             $values['cash_received'] = Product::query()

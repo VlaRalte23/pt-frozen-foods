@@ -40,6 +40,10 @@
         <span>BALANCE DUE</span>
         <strong>₹{{ number_format(max(0, $creditTotal - $paidTotal), 0, '.', ',') }}</strong>
     </article>
+    <article class="panel customer-balance-card">
+        <span>CUSTOMER CREDIT</span>
+        <strong>₹{{ number_format($customer->credit_balance, 0, '.', ',') }}</strong>
+    </article>
 </section>
 
 @if ($creditTotal > $paidTotal)
@@ -49,7 +53,7 @@
     </form>
 @endif
 
-<section class="panel customer-history-panel">
+<section id="customer-sales-history" class="panel customer-history-panel">
     <div class="inventory-heading">
         <div>
             <h2>Sales history</h2>
@@ -68,7 +72,9 @@
                     @foreach ($sales as $sale)
                         @php
                             $paidForSale = (int) $sale->payments_total;
-                            $balanceForSale = $sale->payment_method === 'credit' ? max(0, $sale->total - $paidForSale) : 0;
+                            $balanceForSale = $sale->payment_method === 'credit'
+                                ? max(0, $sale->total - $sale->cash_received - $sale->customer_credit_applied - $paidForSale)
+                                : 0;
                         @endphp
                         <tr>
                             <td>

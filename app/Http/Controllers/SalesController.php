@@ -15,21 +15,25 @@ class SalesController extends Controller
 {
     public function index(): View
     {
+        $user = request()->user();
+
         return view('sales.index', [
             'sales' => Sale::query()
-                ->with(['items', 'seller', 'customer'])
+                ->with(['items.product', 'seller', 'customer'])
                 ->withSum('customerPayments as payments_total', 'amount')
-                ->latest()
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
                 ->paginate(20),
-            'isOwner' => request()->user()->isOwner(),
-            'canViewCustomers' => ! request()->user()->isSalesManager(),
+            'isOwner' => $user->isOwner(),
+            'canEditSales' => in_array($user->role, ['owner', 'manager', 'sales_manager'], true),
+            'canViewCustomers' => ! $user->isSalesManager(),
         ]);
     }
 
     public function invoice(Sale $sale): View
     {
         return view('sales.invoice', [
-            'sale' => $sale->load(['items', 'seller']),
+            'sale' => $sale->load(['items', 'seller', 'customerPayments']),
         ]);
     }
 
@@ -50,6 +54,7 @@ class SalesController extends Controller
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999999'],
+            'items.*.unit_price' => ['sometimes', 'required', 'integer', 'min:1', 'max:999999999'],
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
             'customer_name' => ['nullable', 'string', 'max:120'],
             'customer_phone' => ['nullable', 'string', 'max:30'],
@@ -62,12 +67,29 @@ class SalesController extends Controller
         ]);
 
         DB::transaction(function () use ($validated, $sale): void {
+            $customerIds = collect([$sale->customer_id, $validated['customer_id'] ?? null])
+                ->filter()
+                ->unique()
+                ->sort()
+                ->values();
+            $lockedCustomers = Customer::query()
+                ->whereKey($customerIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
             $sale = Sale::query()->whereKey($sale->id)->lockForUpdate()->firstOrFail();
             $existingItems = $sale->items()->get();
 
-            if ($sale->customerPayments()->lockForUpdate()->exists()) {
+            if (
+                $sale->customerPayments()->lockForUpdate()->exists()
+                || $sale->customer_credit_applied > 0
+                || $sale->customer_credit_added > 0
+                || $sale->customer_debt_paid > 0
+                || ($sale->payment_method === 'credit' && $sale->cash_received > 0)
+            ) {
                 throw ValidationException::withMessages([
-                    'sale' => 'This sale has recorded debt payments and cannot be edited or deleted.',
+                    'sale' => 'This sale has customer payments or store-credit activity and cannot be edited or deleted.',
                 ]);
             }
 
@@ -87,10 +109,7 @@ class SalesController extends Controller
             $customer = null;
 
             if (! empty($validated['customer_id'])) {
-                $customer = Customer::query()
-                    ->whereKey($validated['customer_id'])
-                    ->lockForUpdate()
-                    ->first();
+                $customer = $lockedCustomers->get((int) $validated['customer_id']);
 
                 if (! $customer) {
                     throw ValidationException::withMessages([
@@ -138,7 +157,7 @@ class SalesController extends Controller
                     ]);
                 }
 
-                $unitPrice = $existingItem?->unit_price ?? $product->price;
+                $unitPrice = $item['unit_price'] ?? $existingItem?->unit_price ?? $product->price;
                 $unitCost = $existingItem?->unit_cost ?? $product->unit_cost;
                 $lineTotal = $unitPrice * $item['quantity'];
                 $total += $lineTotal;
@@ -205,12 +224,22 @@ class SalesController extends Controller
     public function destroy(Sale $sale): RedirectResponse
     {
         DB::transaction(function () use ($sale): void {
+            if ($sale->customer_id !== null) {
+                Customer::query()->whereKey($sale->customer_id)->lockForUpdate()->firstOrFail();
+            }
+
             $sale = Sale::query()->whereKey($sale->id)->lockForUpdate()->firstOrFail();
             $items = $sale->items()->get();
 
-            if ($sale->customerPayments()->lockForUpdate()->exists()) {
+            if (
+                $sale->customerPayments()->lockForUpdate()->exists()
+                || $sale->customer_credit_applied > 0
+                || $sale->customer_credit_added > 0
+                || $sale->customer_debt_paid > 0
+                || ($sale->payment_method === 'credit' && $sale->cash_received > 0)
+            ) {
                 throw ValidationException::withMessages([
-                    'sale' => 'This sale has recorded debt payments and cannot be edited or deleted.',
+                    'sale' => 'This sale has customer payments or store-credit activity and cannot be edited or deleted.',
                 ]);
             }
 

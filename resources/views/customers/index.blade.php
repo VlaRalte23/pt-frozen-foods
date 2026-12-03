@@ -36,6 +36,7 @@
                         <th>TOTAL CREDIT</th>
                         <th>PAID</th>
                         <th>BALANCE DUE</th>
+                        <th>STORE CREDIT</th>
                         @if ($isOwner)
                             <th>ACTIONS</th>
                         @endif
@@ -45,7 +46,10 @@
                     @foreach ($customers as $customer)
                         @php
                             $creditTotal = (int) $customer->credit_sales_total;
-                            $paidTotal = (int) $customer->payments_total;
+                            $paidTotal = (int) $customer->credit_sales_cash_received
+                                + (int) $customer->credit_sales_credit_applied
+                                + (int) $customer->payments_total;
+                            $balanceDue = max(0, $creditTotal - $paidTotal);
                         @endphp
                         <tr>
                             <td>
@@ -59,7 +63,7 @@
                             <td class="sales-products-cell">
                                 @forelse ($customer->sales as $sale)
                                     <span class="sales-secondary">
-                                        {{ $sale->created_at->timezone(config('app.timezone'))->format('d M Y, h:i a') }}
+                                        <strong>{{ $loop->iteration }}.</strong> {{ $sale->created_at->timezone(config('app.timezone'))->format('d M Y, h:i a') }}
                                     </span>
                                     @foreach ($sale->items as $item)
                                         <span>{{ $item->product_name }} × {{ $item->quantity }}</span>
@@ -67,10 +71,16 @@
                                 @empty
                                     —
                                 @endforelse
+                                @if ($customer->sales_count > 4)
+                                    <a class="button button-secondary customers-show-more"
+                                        href="{{ route('customers.show', $customer) }}#customer-sales-history"
+                                        aria-label="Show more purchases for {{ $customer->name }}">Show more</a>
+                                @endif
                             </td>
                             <td>₹{{ number_format($creditTotal, 0, '.', ',') }}</td>
                             <td>₹{{ number_format($paidTotal, 0, '.', ',') }}</td>
-                            <td><strong class="{{ $creditTotal > $paidTotal ? 'customer-balance-due' : '' }}">₹{{ number_format(max(0, $creditTotal - $paidTotal), 0, '.', ',') }}</strong></td>
+                            <td><strong class="{{ $balanceDue > 0 ? 'customer-balance-due' : '' }}">₹{{ number_format($balanceDue, 0, '.', ',') }}</strong></td>
+                            <td><strong>₹{{ number_format($customer->credit_balance, 0, '.', ',') }}</strong></td>
                             @if ($isOwner)
                                 <td>
                                     <a class="button button-secondary" href="{{ route('customers.edit', $customer) }}">Edit</a>

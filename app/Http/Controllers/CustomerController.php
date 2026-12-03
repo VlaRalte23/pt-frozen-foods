@@ -19,7 +19,7 @@ class CustomerController extends Controller
 {
     public function sendReminder(Customer $customer, WhatsAppReminderSender $sender): RedirectResponse
     {
-        $balance = max(0, (int) $customer->sales()->where('payment_method', 'credit')->sum('total') - (int) $customer->payments()->sum('amount'));
+        $balance = $this->outstandingBalance($customer);
         $result = $sender->send($customer, $balance);
 
         return redirect()->route('customers.show', $customer)
@@ -31,14 +31,23 @@ class CustomerController extends Controller
         $customers = Customer::query()
             ->with(['sales' => function (HasMany $query): void {
                 $query->with('items:id,sale_id,product_name,quantity')
-                    ->latest()
-                    ->limit(3);
+                    ->orderByDesc('created_at')
+                    ->orderByDesc('id')
+                    ->limit(4);
             }])
+            ->withMax('sales as last_sale_at', 'created_at')
             ->withCount('sales')
             ->withSum(['sales as credit_sales_total' => function (Builder $query): void {
                 $query->where('payment_method', 'credit');
             }], 'total')
+            ->withSum(['sales as credit_sales_cash_received' => function (Builder $query): void {
+                $query->where('payment_method', 'credit');
+            }], 'cash_received')
+            ->withSum(['sales as credit_sales_credit_applied' => function (Builder $query): void {
+                $query->where('payment_method', 'credit');
+            }], 'customer_credit_applied')
             ->withSum('payments as payments_total', 'amount')
+            ->orderByDesc('last_sale_at')
             ->orderBy('name')
             ->paginate(25);
 
@@ -50,18 +59,22 @@ class CustomerController extends Controller
 
     public function show(Customer $customer): View
     {
+        $creditSales = $customer->sales()->where('payment_method', 'credit');
         $sales = $customer->sales()
             ->with('items')
             ->withSum('customerPayments as payments_total', 'amount')
-            ->latest()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate(20, ['*'], 'sales_page');
 
         return view('customers.show', [
             'customer' => $customer,
             'sales' => $sales,
             'payments' => $customer->payments()->with(['sale', 'recorder'])->latest()->paginate(20, ['*'], 'payments_page'),
-            'creditTotal' => (int) $customer->sales()->where('payment_method', 'credit')->sum('total'),
-            'paidTotal' => (int) $customer->payments()->sum('amount'),
+            'creditTotal' => (int) (clone $creditSales)->sum('total'),
+            'paidTotal' => (int) (clone $creditSales)->sum('cash_received')
+                + (int) (clone $creditSales)->sum('customer_credit_applied')
+                + (int) $customer->payments()->sum('amount'),
             'isOwner' => request()->user()->isOwner(),
         ]);
     }
@@ -87,7 +100,7 @@ class CustomerController extends Controller
             })
             ->orderBy('name')
             ->limit(8)
-            ->get(['id', 'name', 'phone', 'address', 'whatsapp_opt_in']);
+            ->get(['id', 'name', 'phone', 'address', 'credit_balance', 'whatsapp_opt_in']);
 
         return response()->json([
             'customers' => $customers,
@@ -108,12 +121,13 @@ class CustomerController extends Controller
             'name' => trim($validated['name']),
             'phone' => isset($validated['phone']) ? trim($validated['phone']) : null,
             'address' => isset($validated['address']) ? trim($validated['address']) : null,
+            'credit_balance' => 0,
             'whatsapp_opt_in' => (bool) ($validated['whatsapp_opt_in'] ?? false),
             'whatsapp_reminder_opt_in' => (bool) ($validated['whatsapp_reminder_opt_in'] ?? false),
         ]);
 
         return response()->json([
-            'customer' => $customer->only(['id', 'name', 'phone', 'address', 'whatsapp_opt_in']),
+            'customer' => $customer->only(['id', 'name', 'phone', 'address', 'credit_balance', 'whatsapp_opt_in']),
         ], 201);
     }
 
@@ -154,6 +168,8 @@ class CustomerController extends Controller
         ]);
 
         DB::transaction(function () use ($validated, $customer, $request): void {
+            Customer::query()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
+
             $sale = Sale::query()
                 ->whereKey($validated['sale_id'])
                 ->where('customer_id', $customer->id)
@@ -168,7 +184,10 @@ class CustomerController extends Controller
             }
 
             $paidAmount = (int) $sale->customerPayments()->sum('amount');
-            $balanceDue = $sale->total - $paidAmount;
+            $balanceDue = max(
+                0,
+                $sale->total - $sale->cash_received - $sale->customer_credit_applied - $paidAmount,
+            );
 
             if ($validated['amount'] > $balanceDue) {
                 throw ValidationException::withMessages([
@@ -200,6 +219,8 @@ class CustomerController extends Controller
         ]);
 
         DB::transaction(function () use ($validated, $customer, $payment): void {
+            Customer::query()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
+
             $sale = Sale::query()
                 ->whereKey($payment->sale_id)
                 ->where('customer_id', $customer->id)
@@ -220,7 +241,10 @@ class CustomerController extends Controller
             $otherPaymentsTotal = (int) $sale->customerPayments()
                 ->where('id', '!=', $lockedPayment->id)
                 ->sum('amount');
-            $maximumPayment = $sale->total - $otherPaymentsTotal;
+            $maximumPayment = max(
+                0,
+                $sale->total - $sale->cash_received - $sale->customer_credit_applied - $otherPaymentsTotal,
+            );
 
             if ($validated['amount'] > $maximumPayment) {
                 throw ValidationException::withMessages([
@@ -235,5 +259,18 @@ class CustomerController extends Controller
         });
 
         return redirect()->route('customers.show', $customer)->with('success', 'Debt repayment updated.');
+    }
+
+    private function outstandingBalance(Customer $customer): int
+    {
+        $creditSales = $customer->sales()->where('payment_method', 'credit');
+
+        return max(
+            0,
+            (int) (clone $creditSales)->sum('total')
+                - (int) (clone $creditSales)->sum('cash_received')
+                - (int) (clone $creditSales)->sum('customer_credit_applied')
+                - (int) $customer->payments()->sum('amount'),
+        );
     }
 }

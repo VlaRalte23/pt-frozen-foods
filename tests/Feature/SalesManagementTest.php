@@ -34,6 +34,88 @@ class SalesManagementTest extends TestCase
             ->assertSee('Save sale changes');
     }
 
+    public function test_sales_manager_can_edit_item_billing_price_and_sales_list_shows_updated_total(): void
+    {
+        $salesManager = User::factory()->create(['role' => 'sales_manager']);
+        $product = $this->createProduct('EDIT-PRICE-001', 'Frozen Berries', 1000, 600, 4);
+        $product->update(['mrp' => 1200]);
+        $sale = $this->createSale($product, 1, 1000, 600);
+
+        $this->actingAs($salesManager)
+            ->get(route('sales.index'))
+            ->assertOk()
+            ->assertSee(route('sales.edit', $sale))
+            ->assertDontSee('action="'.route('sales.destroy', $sale).'"', false);
+
+        $this->get(route('sales.edit', $sale))
+            ->assertOk()
+            ->assertSee('name="items[0][unit_price]"', false);
+
+        $this->put(route('sales.update', $sale), [
+            'items' => [[
+                'product_id' => $product->id,
+                'quantity' => 2,
+                'unit_price' => 750,
+            ]],
+            'fulfillment_type' => 'walk_in',
+            'payment_method' => 'cash',
+            'cash_received' => 1500,
+        ])
+            ->assertRedirect(route('sales.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('sales', [
+            'id' => $sale->id,
+            'total' => 1500,
+            'cash_received' => 1500,
+        ]);
+        $this->assertDatabaseHas('sale_items', [
+            'sale_id' => $sale->id,
+            'product_id' => $product->id,
+            'quantity' => 2,
+            'unit_price' => 750,
+            'line_total' => 1500,
+        ]);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 3]);
+
+        $this->get(route('sales.index'))
+            ->assertOk()
+            ->assertSee('MRP ₹1,200')
+            ->assertSee('New price ₹750 each')
+            ->assertSee('Total ₹1,500');
+
+        $this->delete(route('sales.destroy', $sale))->assertForbidden();
+        $this->assertDatabaseHas('sales', ['id' => $sale->id, 'total' => 1500]);
+    }
+
+    public function test_manager_cannot_save_a_negative_billing_price(): void
+    {
+        $manager = User::factory()->create(['role' => 'manager']);
+        $product = $this->createProduct('EDIT-PRICE-002', 'Frozen Corn', 900, 500, 3);
+        $sale = $this->createSale($product, 1, 900, 500);
+
+        $this->actingAs($manager)
+            ->from(route('sales.edit', $sale))
+            ->put(route('sales.update', $sale), [
+                'items' => [[
+                    'product_id' => $product->id,
+                    'quantity' => 1,
+                    'unit_price' => -1,
+                ]],
+                'fulfillment_type' => 'walk_in',
+                'payment_method' => 'gpay',
+            ])
+            ->assertSessionHasErrors('items.0.unit_price');
+
+        $this->assertDatabaseHas('sales', ['id' => $sale->id, 'total' => 900]);
+        $this->assertDatabaseHas('sale_items', [
+            'sale_id' => $sale->id,
+            'unit_price' => 900,
+            'line_total' => 900,
+        ]);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 3]);
+    }
+
     public function test_sales_list_print_invoice_opens_a_printable_invoice_for_a_sale(): void
     {
         $owner = User::factory()->create(['role' => 'owner']);
@@ -149,7 +231,7 @@ class SalesManagementTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 5]);
     }
 
-    public function test_manager_cannot_view_or_change_sales_and_does_not_see_sale_actions(): void
+    public function test_manager_can_edit_sales_but_cannot_delete_them(): void
     {
         $manager = User::factory()->create(['role' => 'manager']);
         $product = $this->createProduct('ROLE-001', 'Frozen Dumplings', 900, 500, 3);
@@ -158,14 +240,18 @@ class SalesManagementTest extends TestCase
         $this->actingAs($manager)
             ->get(route('sales.index'))
             ->assertOk()
-            ->assertDontSee(route('sales.edit', $sale))
+            ->assertSee(route('sales.edit', $sale))
             ->assertDontSee('action="'.route('sales.destroy', $sale).'"', false);
 
-        $this->get(route('sales.edit', $sale))->assertForbidden();
-        $this->put(route('sales.update', $sale), [])->assertForbidden();
+        $this->get(route('sales.edit', $sale))->assertOk();
+        $this->put(route('sales.update', $sale), [
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'fulfillment_type' => 'walk_in',
+            'payment_method' => 'gpay',
+        ])->assertRedirect(route('sales.index'));
         $this->delete(route('sales.destroy', $sale))->assertForbidden();
 
-        $this->assertDatabaseHas('sales', ['id' => $sale->id]);
+        $this->assertDatabaseHas('sales', ['id' => $sale->id, 'total' => 900]);
         $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 3]);
     }
 
@@ -197,6 +283,72 @@ class SalesManagementTest extends TestCase
 
         $this->assertDatabaseHas('sales', ['id' => $sale->id, 'total' => 1000]);
         $this->assertDatabaseHas('sale_items', ['sale_id' => $sale->id, 'quantity' => 1]);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 3]);
+    }
+
+    public function test_sale_with_customer_credit_activity_cannot_be_edited_or_deleted(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $customer = Customer::query()->create(['name' => 'Credit Customer']);
+        $product = $this->createProduct('CREDIT-001', 'Frozen Waffles', 1000, 650, 3);
+        $sale = $this->createSale($product, 1, 1000, 650, $customer, 'cash');
+        $sale->update([
+            'cash_received' => 900,
+            'customer_credit_applied' => 200,
+            'customer_credit_added' => 100,
+        ]);
+
+        $this->actingAs($owner)
+            ->put(route('sales.update', $sale), [
+                'items' => [['product_id' => $product->id, 'quantity' => 2]],
+                'customer_id' => $customer->id,
+                'fulfillment_type' => 'walk_in',
+                'payment_method' => 'cash',
+                'cash_received' => 1000,
+            ])
+            ->assertSessionHasErrors('sale');
+
+        $this->delete(route('sales.destroy', $sale))
+            ->assertSessionHasErrors('sale');
+
+        $this->assertDatabaseHas('sales', [
+            'id' => $sale->id,
+            'total' => 1000,
+            'customer_credit_applied' => 200,
+            'customer_credit_added' => 100,
+        ]);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 3]);
+    }
+
+    public function test_sale_that_paid_previous_customer_debt_cannot_be_edited_or_deleted(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $customer = Customer::query()->create(['name' => 'Credit Customer']);
+        $product = $this->createProduct('DEBT-PAID-001', 'Frozen Waffles', 1000, 650, 3);
+        $sale = $this->createSale($product, 1, 1000, 650, $customer, 'cash');
+        $sale->update([
+            'cash_received' => 1200,
+            'customer_debt_paid' => 200,
+        ]);
+
+        $this->actingAs($owner)
+            ->put(route('sales.update', $sale), [
+                'items' => [['product_id' => $product->id, 'quantity' => 2]],
+                'customer_id' => $customer->id,
+                'fulfillment_type' => 'walk_in',
+                'payment_method' => 'cash',
+                'cash_received' => 2000,
+            ])
+            ->assertSessionHasErrors('sale');
+
+        $this->delete(route('sales.destroy', $sale))
+            ->assertSessionHasErrors('sale');
+
+        $this->assertDatabaseHas('sales', [
+            'id' => $sale->id,
+            'total' => 1000,
+            'customer_debt_paid' => 200,
+        ]);
         $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 3]);
     }
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\CustomerPayment;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SalesManager;
@@ -21,7 +22,10 @@ class PosController extends Controller
     {
         return view('pos.index', [
             'cart' => $this->cartData($request),
-            'salesManagers' => SalesManager::query()->where('active', true)->orderBy('name')->get(),
+            'salesManagerInactive' => SalesManager::query()
+                ->where('name', trim($request->user()->name))
+                ->where('active', false)
+                ->exists(),
             'settings' => app(AppSettings::class)->all(),
         ]);
     }
@@ -156,12 +160,15 @@ class PosController extends Controller
             'payment_method' => ['sometimes', 'required', 'string', 'in:cash,gpay,bank_transfer,credit'],
             'fulfillment_type' => ['sometimes', 'required', 'string', 'in:walk_in,delivery'],
             'cash_received' => [
-                Rule::requiredIf(($request->input('payment_method') ?? 'cash') === 'cash'),
+                Rule::requiredIf(
+                    ($request->input('payment_method') ?? 'cash') === 'cash'
+                    && ! $request->filled('customer_id'),
+                ),
+                'nullable',
                 'integer',
                 'min:0',
                 'max:999999999999',
             ],
-            'sales_manager_id' => ['required', 'integer', Rule::exists('sales_managers', 'id')->where('active', true)],
             'customer_id' => [
                 'nullable',
                 'integer',
@@ -187,15 +194,46 @@ class PosController extends Controller
         $sellerId = $request->user()->id;
         $sellerName = $request->user()->name;
         [$sale, $receiptItems, $customer] = DB::transaction(function () use ($cart, $cartPrices, $validated, $sellerId, $sellerName): array {
+            $salesManagerName = trim($sellerName);
             $salesManager = SalesManager::query()
-                ->whereKey($validated['sales_manager_id'])
-                ->where('active', true)
+                ->where('name', $salesManagerName)
                 ->lockForUpdate()
                 ->first();
 
             if (! $salesManager) {
+                $salesManager = SalesManager::query()->firstOrCreate(
+                    ['name' => $salesManagerName],
+                    ['active' => true],
+                );
+            }
+
+            if (! $salesManager->active) {
                 throw ValidationException::withMessages([
-                    'sales_manager_id' => 'Select an active sales manager.',
+                    'sales_manager_id' => 'Your sales manager profile is inactive. Ask the owner to reactivate it before completing a sale.',
+                ]);
+            }
+
+            $requestedPaymentMethod = $validated['payment_method'] ?? 'cash';
+            $fulfillmentType = $validated['fulfillment_type'] ?? 'walk_in';
+            $customer = isset($validated['customer_id'])
+                ? Customer::query()->lockForUpdate()->find($validated['customer_id'])
+                : null;
+
+            if (isset($validated['customer_id']) && ! $customer) {
+                throw ValidationException::withMessages([
+                    'customer_id' => 'Select a valid customer.',
+                ]);
+            }
+
+            if ($requestedPaymentMethod === 'credit' && ! $customer) {
+                throw ValidationException::withMessages([
+                    'customer_id' => 'Select a customer before recording a credit sale.',
+                ]);
+            }
+
+            if ($fulfillmentType === 'delivery' && ! $customer) {
+                throw ValidationException::withMessages([
+                    'customer_id' => 'Delivery sales require a customer.',
                 ]);
             }
 
@@ -216,40 +254,76 @@ class PosController extends Controller
                 $total += $unitPrice * $quantity;
             }
 
-            $paymentMethod = $validated['payment_method'] ?? 'cash';
-            $fulfillmentType = $validated['fulfillment_type'] ?? 'walk_in';
-            $customer = isset($validated['customer_id'])
-                ? Customer::query()->lockForUpdate()->find($validated['customer_id'])
-                : null;
-
-            if (isset($validated['customer_id']) && ! $customer) {
-                throw ValidationException::withMessages([
-                    'customer_id' => 'Select a valid customer.',
-                ]);
-            }
-
-            if ($paymentMethod === 'credit' && ! $customer) {
-                throw ValidationException::withMessages([
-                    'customer_id' => 'Select a customer before recording a credit sale.',
-                ]);
-            }
-
-            if ($fulfillmentType === 'delivery' && ! $customer) {
-                throw ValidationException::withMessages([
-                    'customer_id' => 'Delivery sales require a customer.',
-                ]);
-            }
-
-            $cashReceived = match ($paymentMethod) {
+            $cashReceived = match ($requestedPaymentMethod) {
                 'credit' => 0,
-                'cash' => $validated['cash_received'],
+                'cash' => (int) ($validated['cash_received'] ?? 0),
                 default => $total,
             };
+            $customerCreditApplied = $customer && in_array($requestedPaymentMethod, ['cash', 'credit'], true)
+                ? min((int) $customer->credit_balance, $total)
+                : 0;
+            $overpayment = $customer && $requestedPaymentMethod === 'cash'
+                ? max(0, $cashReceived - ($total - $customerCreditApplied))
+                : 0;
+            $customerDebtPaid = 0;
 
-            if ($paymentMethod === 'cash' && $cashReceived < $total) {
+            if ($customer && $overpayment > 0) {
+                $outstandingSales = Sale::query()
+                    ->where('customer_id', $customer->id)
+                    ->where('payment_method', 'credit')
+                    ->withSum('customerPayments as payments_total', 'amount')
+                    ->orderBy('created_at')
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($outstandingSales as $outstandingSale) {
+                    $balanceDue = max(
+                        0,
+                        $outstandingSale->total
+                            - $outstandingSale->cash_received
+                            - $outstandingSale->customer_credit_applied
+                            - (int) $outstandingSale->payments_total,
+                    );
+                    $paymentAmount = min($overpayment - $customerDebtPaid, $balanceDue);
+
+                    if ($paymentAmount === 0) {
+                        continue;
+                    }
+
+                    CustomerPayment::query()->create([
+                        'customer_id' => $customer->id,
+                        'sale_id' => $outstandingSale->id,
+                        'user_id' => $sellerId,
+                        'amount' => $paymentAmount,
+                        'payment_method' => 'cash',
+                    ]);
+                    $customerDebtPaid += $paymentAmount;
+
+                    if ($customerDebtPaid === $overpayment) {
+                        break;
+                    }
+                }
+            }
+
+            $customerCreditAdded = $overpayment - $customerDebtPaid;
+            $paymentMethod = $requestedPaymentMethod;
+
+            if ($requestedPaymentMethod === 'cash' && ! $customer && $cashReceived < $total) {
                 throw ValidationException::withMessages([
                     'cash_received' => 'Cash received must be at least the sale total.',
                 ]);
+            }
+
+            if (
+                $requestedPaymentMethod === 'cash'
+                && $customer
+                && (
+                    $cashReceived + $customerCreditApplied < $total
+                    || ($cashReceived === 0 && $customerCreditApplied > 0)
+                )
+            ) {
+                $paymentMethod = 'credit';
             }
 
             $sale = Sale::query()->create([
@@ -265,8 +339,16 @@ class PosController extends Controller
                 'customer_address' => $customer?->address ?? ($validated['customer_address'] ?? null),
                 'total' => $total,
                 'cash_received' => $cashReceived,
-                'change_due' => $paymentMethod === 'cash' ? $cashReceived - $total : 0,
+                'change_due' => $customer ? 0 : ($paymentMethod === 'cash' ? $cashReceived - $total : 0),
+                'customer_credit_applied' => $customerCreditApplied,
+                'customer_credit_added' => $customerCreditAdded,
+                'customer_debt_paid' => $customerDebtPaid,
             ]);
+
+            if ($customer && ($customerCreditApplied > 0 || $customerCreditAdded > 0)) {
+                $customer->credit_balance = $customer->credit_balance - $customerCreditApplied + $customerCreditAdded;
+                $customer->save();
+            }
 
             $sale->update([
                 'receipt_number' => 'PF-'.now()->format('Ymd').'-'.str_pad((string) $sale->id, 6, '0', STR_PAD_LEFT),
@@ -319,10 +401,16 @@ class PosController extends Controller
             'customer_name' => $sale->customer_name,
             'customer_phone' => $sale->customer_phone,
             'customer_address' => $sale->customer_address,
-            'balance_due' => $sale->payment_method === 'credit' ? $sale->total : 0,
+            'balance_due' => $sale->payment_method === 'credit'
+                ? max(0, $sale->total - $sale->cash_received - $sale->customer_credit_applied)
+                : 0,
             'total' => $sale->total,
             'cash_received' => $sale->cash_received,
             'change_due' => $sale->change_due,
+            'customer_credit_applied' => $sale->customer_credit_applied,
+            'customer_credit_added' => $sale->customer_credit_added,
+            'customer_debt_paid' => $sale->customer_debt_paid,
+            'customer_credit_balance' => $customer?->credit_balance ?? 0,
             'sold_at' => $sale->created_at->utc()->toIso8601String(),
             'items' => $receiptItems,
             'whatsapp' => $whatsapp,

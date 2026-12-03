@@ -76,10 +76,29 @@
             </tfoot>
         </table>
 
-        @if ($sale->payment_method === 'cash')
-            <section class="invoice-payment" aria-label="Cash payment details">
-                <div><span>Cash received</span><strong>₹{{ number_format($sale->cash_received, 0, '.', ',') }}</strong></div>
-                <div><span>Change</span><strong>₹{{ number_format($sale->change_due, 0, '.', ',') }}</strong></div>
+        @if (in_array($sale->payment_method, ['cash', 'credit'], true)
+            || $sale->customer_credit_applied > 0
+            || $sale->customer_credit_added > 0
+            || $sale->customer_debt_paid > 0)
+            <section class="invoice-payment" aria-label="Payment details">
+                @if ($sale->cash_received > 0)
+                    <div><span>Cash received</span><strong>₹{{ number_format($sale->cash_received, 0, '.', ',') }}</strong></div>
+                @endif
+                @if ($sale->customer_credit_applied > 0)
+                    <div><span>Customer credit used</span><strong>₹{{ number_format($sale->customer_credit_applied, 0, '.', ',') }}</strong></div>
+                @endif
+                @if ($sale->customer_debt_paid > 0)
+                    <div><span>Previous debt paid</span><strong>₹{{ number_format($sale->customer_debt_paid, 0, '.', ',') }}</strong></div>
+                @endif
+                @if ($sale->payment_method === 'credit')
+                    <div><span>Balance due</span><strong>₹{{ number_format(max(0, $sale->total - $sale->cash_received - $sale->customer_credit_applied - $sale->customerPayments->sum('amount')), 0, '.', ',') }}</strong></div>
+                @endif
+                @if ($sale->customer_credit_added > 0)
+                    <div><span>Customer credit added</span><strong>₹{{ number_format($sale->customer_credit_added, 0, '.', ',') }}</strong></div>
+                @endif
+                @if ($sale->change_due > 0)
+                    <div><span>Change</span><strong>₹{{ number_format($sale->change_due, 0, '.', ',') }}</strong></div>
+                @endif
             </section>
         @endif
 
