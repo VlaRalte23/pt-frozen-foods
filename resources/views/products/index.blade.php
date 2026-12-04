@@ -301,7 +301,7 @@
                                             @endif
                                         </td>
                                         <td data-label="Action"><a class="restock-link"
-                                                href="{{ route('products.index', ['barcode' => $product->barcode]) }}">Update</a>
+                                                href="{{ route('products.index', ['barcode' => $product->barcode, 'brand' => $brandFilter]) }}">Update</a>
                                         </td>
                                     </tr>
                                 @endforeach

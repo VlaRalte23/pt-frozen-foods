@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class SettingsTest extends TestCase
@@ -13,10 +14,40 @@ class SettingsTest extends TestCase
     public function test_owner_can_change_settings_used_by_checkout(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'owner']))
-            ->put(route('settings.update'), ['receipt_heading' => 'My Shop', 'receipt_footer' => 'Thank you', 'receipt_paper_width' => '58', 'auto_print' => '0', 'whatsapp_receipts' => '0', 'whatsapp_reminders' => '0'])
+            ->put(route('settings.update'), ['receipt_heading' => 'My Shop', 'receipt_footer' => 'Thank you', 'receipt_paper_width' => '58', 'receipt_font_size' => '14', 'auto_print' => '0', 'whatsapp_receipts' => '0', 'whatsapp_reminders' => '0'])
             ->assertRedirect(route('settings.edit'));
 
-        $this->get(route('pos.index'))->assertOk()->assertSee('My Shop')->assertSee('Thank you')->assertSee('data-auto-print="0"', false)->assertSee('width: 48mm', false);
+        $this->assertDatabaseHas('app_settings', ['key' => 'receipt_font_size', 'value' => '14']);
+
+        $this->get(route('settings.edit'))->assertOk()->assertSee('Receipt text size (px)')->assertSee('name="receipt_font_size"', false);
+        $this->get(route('pos.index'))->assertOk()->assertSee('My Shop')->assertSee('Thank you')->assertSee('data-auto-print="0"', false)->assertSee('width: 48mm', false)->assertSee('font-size: 14px', false);
+    }
+
+    #[DataProvider('invalidReceiptFontSizes')]
+    public function test_owner_cannot_set_receipt_text_size_outside_supported_range(int $fontSize, string $message): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'owner']))
+            ->from(route('settings.edit'))
+            ->put(route('settings.update'), [
+                'receipt_heading' => 'My Shop',
+                'receipt_footer' => 'Thank you',
+                'receipt_paper_width' => '58',
+                'receipt_font_size' => (string) $fontSize,
+                'auto_print' => '0',
+                'whatsapp_receipts' => '0',
+                'whatsapp_reminders' => '0',
+            ])
+            ->assertSessionHasErrors(['receipt_font_size' => $message]);
+
+        $this->assertDatabaseMissing('app_settings', ['key' => 'receipt_font_size']);
+    }
+
+    public static function invalidReceiptFontSizes(): array
+    {
+        return [
+            'below minimum' => [7, 'The receipt font size field must be at least 8.'],
+            'above maximum' => [17, 'The receipt font size field must not be greater than 16.'],
+        ];
     }
 
     public function test_non_owner_cannot_view_or_change_settings(): void

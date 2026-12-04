@@ -270,21 +270,21 @@ h1, h2, p { margin-top: 0; }
 .payment-note { margin: 12px 0 0; color: var(--ink); text-align: center; font-size: 10px; line-height: 1.5; }
 .print-receipt { display: none; }
 .receipt-heading { margin-bottom: 18px; text-align: center; }
-.receipt-heading h2 { margin: 0 0 3px; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
-.receipt-heading p { margin: 0; color: var(--ink); font-size: 12px; line-height: 1.4; }
+.receipt-heading h2 { margin: 0 0 3px; font-size: 1.45em; line-height: 1.35; overflow-wrap: anywhere; }
+.receipt-heading p { margin: 0; color: var(--ink); font-size: 1.09em; line-height: 1.4; }
 .receipt-meta { display: grid; gap: 5px; padding: 10px 0; border-top: 1px dashed #7b847e; border-bottom: 1px dashed #7b847e; }
 .receipt-meta div, .receipt-cash-details div, .receipt-total { display: flex; justify-content: space-between; gap: 10px; }
 .receipt-meta span, .receipt-cash-details span { color: var(--ink); }
-.receipt-items { width: 100%; margin: 13px 0; border-collapse: collapse; font-size: 10px; }
+.receipt-items { width: 100%; margin: 13px 0; border-collapse: collapse; font-size: .91em; }
 .receipt-items th, .receipt-items td { padding: 5px 2px; text-align: right; vertical-align: top; }
 .receipt-items th:first-child, .receipt-items td:first-child { text-align: left; }
 .receipt-items td strong { font-weight: 700; }
 .receipt-items thead { border-bottom: 1px solid #7b847e; }
-.receipt-total { padding: 9px 0; border-top: 1px dashed #7b847e; font-size: 16px; font-weight: 700; }
-.receipt-cash-details { display: grid; gap: 5px; font-size: 11px; }
+.receipt-total { padding: 9px 0; border-top: 1px dashed #7b847e; font-size: 1.45em; font-weight: 700; }
+.receipt-cash-details { display: grid; gap: 5px; font-size: 1em; }
 .receipt-cash-details[hidden] { display: none; }
 .receipt-cash-details [hidden] { display: none; }
-.receipt-footer { margin-top: 20px; text-align: center; font-size: 11px; }
+.receipt-footer { margin-top: 20px; text-align: center; font-size: 1em; }
 
 @media print {
     @page { margin: 5mm; }
@@ -323,7 +323,7 @@ h1, h2, p { margin-top: 0; }
     .invoice-items { font-size: 10px; }
     .invoice-items tr { break-inside: avoid; }
     .invoice-toolbar { display: none !important; }
-    .receipt-items { font-size: 10px; }
+    .receipt-items { font-size: .91em; }
     .receipt-items th, .receipt-items td { padding: 4px 1px; }
 }
 
@@ -401,14 +401,20 @@ h1, h2, p { margin-top: 0; }
 .empty-inventory strong { color: var(--ink); font-size: 13px; }
 .sales-list-panel { min-width: 0; overflow: hidden; }
 .sales-new-button { min-height: 40px; text-decoration: none; }
-.sales-table td { vertical-align: top; }
-.sales-invoice-button { min-height: 33px; padding: 0 10px; font-size: 10px; text-decoration: none; white-space: nowrap; }
+.sales-table { width: 100%; table-layout: fixed; }
+.sales-table th, .sales-table td { min-width: 0; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+.sales-table th { padding: 11px 8px; }
+.sales-table td { padding: 13px 8px; }
+.sales-invoice-button { width: 100%; min-height: 33px; padding: 0 4px; font-size: 10px; text-decoration: none; white-space: normal; }
 .sales-secondary { display: block; margin-top: 4px; color: var(--ink); font-size: 10px; white-space: normal; }
-.sales-products-cell { min-width: 180px; white-space: normal !important; }
+.sales-products-cell { min-width: 0; }
 .sales-products-cell > span { display: block; margin-bottom: 4px; }
 .sales-products-cell > span:last-child { margin-bottom: 0; }
 .sales-line-total { display: block; margin-top: 5px; color: var(--green-dark); font-size: 11px; font-weight: 800; }
-.sales-table td.sales-total-cell > strong { display: inline-block; padding: 5px 8px; color: var(--green-dark); background: var(--green-pale); border-radius: 6px; font-size: 14px; white-space: nowrap; }
+.sales-table td.sales-total-cell > strong { display: inline-block; padding: 5px 8px; color: var(--green-dark); background: var(--green-pale); border-radius: 6px; font-size: 14px; overflow-wrap: anywhere; }
+.sales-table .customer-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.sales-table .customer-actions form { min-width: 0; }
+.sales-table .customer-actions .button { max-width: 100%; min-height: 33px; padding: 0 8px; font-size: 10px; white-space: normal; }
 .invoice-toolbar { display: flex; justify-content: flex-end; margin-bottom: 14px; }
 .invoice-toolbar .button { min-height: 36px; text-decoration: none; }
 .invoice-document { max-width: 820px; margin: 0 auto; padding: 32px; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
@@ -571,6 +577,14 @@ h1, h2, p { margin-top: 0; }
     .sale-item-row { grid-template-columns: minmax(0, 1fr) 105px; gap: 9px; padding: 11px; }
     .sale-item-row .remove-sale-item { grid-column: 1 / -1; }
     .page-content.page-content-wide { width: calc(100% - 20px); }
+    .sales-table, .sales-table tbody, .sales-table tr, .sales-table td { display: block; }
+    .sales-table thead { display: none; }
+    .sales-table tbody { display: grid; gap: 10px; padding: 10px; }
+    .sales-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--line); border-radius: 9px; }
+    .sales-table tbody td { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; width: auto; padding: 9px 10px !important; white-space: normal; overflow-wrap: anywhere; font-size: 10px; }
+    .sales-table tbody td::before { content: attr(data-label); color: var(--ink); font-size: 8px; font-weight: 800; letter-spacing: .35px; }
+    .sales-table tbody td[data-label="Products sold"], .sales-table tbody td[data-label="Actions"] { grid-column: 1 / -1; }
+    .sales-table .sales-invoice-button { width: fit-content; white-space: normal; }
     .customers-table, .customers-table tbody, .customers-table tr, .customers-table td { display: block; }
     .customers-table thead { display: none; }
     .customers-table tbody { display: grid; gap: 10px; padding: 10px; }
@@ -590,6 +604,7 @@ h1, h2, p { margin-top: 0; }
     .main-nav a { padding: 0 8px; }
     .page-heading { flex-direction: column; gap: 12px; }
     .customers-table tbody tr { grid-template-columns: minmax(0, 1fr); }
+    .sales-table tbody tr { grid-template-columns: minmax(0, 1fr); }
     .page-heading h1 { font-size: 27px; }
     .today-chip { align-self: flex-start; }
     .stock-stats { align-self: stretch; }

@@ -3,7 +3,7 @@
 @section('title', 'Sell')
 
 @section('content')
-    <style media="print">#print-receipt-content { width: {{ max(40, min(210, (int) $settings['receipt_paper_width'])) - 10 }}mm; max-width: 100%; }</style>
+    <style media="print">#print-receipt-content { width: {{ max(40, min(210, (int) $settings['receipt_paper_width'])) - 10 }}mm; max-width: 100%; font-size: {{ max(8, min(16, (int) $settings['receipt_font_size'])) }}px; }</style>
     <section class="page-heading">
         <div>
             <h1>Ready to sell</h1>

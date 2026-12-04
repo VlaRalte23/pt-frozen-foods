@@ -52,11 +52,11 @@
                     <tbody>
                         @foreach ($sales as $sale)
                             <tr>
-                                <td>
+                                <td data-label="Date / receipt">
                                     <strong>{{ $sale->created_at->format('d M Y, h:i A') }}</strong>
                                     <span class="sales-secondary">{{ $sale->receipt_number ?? 'No receipt number' }}</span>
                                 </td>
-                                <td>
+                                <td data-label="Customer / debt">
                                     @if ($sale->customer && $canViewCustomers)
                                         <a class="customer-history-link" href="{{ route('customers.show', $sale->customer) }}">{{ $sale->customer_name }}</a>
                                     @else
@@ -67,7 +67,7 @@
                                     @endif
                                     <span class="sales-secondary">{{ $sale->fulfillment_type === 'delivery' ? 'Delivery' : 'Walk-in' }}</span>
                                 </td>
-                                <td class="sales-products-cell">
+                                <td class="sales-products-cell" data-label="Products sold">
                                     @foreach ($sale->items as $item)
                                         <span>
                                             <strong>{{ $item->product_name }}</strong> × {{ $item->quantity }}
@@ -79,11 +79,11 @@
                                         </span>
                                     @endforeach
                                 </td>
-                                <td>
+                                <td data-label="Sales manager">
                                     <strong>{{ $sale->sales_manager_name ?? $sale->sold_by_name ?? 'Not recorded' }}</strong>
                                     <span class="sales-secondary">Recorded by {{ $sale->sold_by_name ?? $sale->seller?->name ?? 'Not recorded' }}</span>
                                 </td>
-                                <td>
+                                <td data-label="Payment">
                                     {{ $sale->payment_method === 'credit' ? 'Credit' : ucfirst(str_replace('_', ' ', $sale->payment_method)) }}
                                     @if ($sale->payment_method === 'credit')
                                         <span class="sales-secondary">Due ₹{{ number_format(max(0, $sale->total - $sale->cash_received - $sale->customer_credit_applied - (int) $sale->payments_total), 0, '.', ',') }}</span>
@@ -98,14 +98,14 @@
                                         <span class="sales-secondary">Credit added ₹{{ number_format($sale->customer_credit_added, 0, '.', ',') }}</span>
                                     @endif
                                 </td>
-                                <td class="sales-total-cell"><strong>₹{{ number_format($sale->total, 0, '.', ',') }}</strong></td>
-                                <td>
+                                <td class="sales-total-cell" data-label="Sale total"><strong>₹{{ number_format($sale->total, 0, '.', ',') }}</strong></td>
+                                <td data-label="Invoice">
                                     <a class="button button-secondary sales-invoice-button"
                                         href="{{ route('sales.invoice', ['sale' => $sale, 'print' => 1]) }}"
                                         target="_blank" rel="noopener">Print invoice</a>
                                 </td>
                                 @if ($canEditSales)
-                                    <td>
+                                    <td data-label="Actions">
                                         <div class="customer-actions">
                                             <a class="button button-secondary" href="{{ route('sales.edit', $sale) }}">Edit</a>
                                             @if ($isOwner)

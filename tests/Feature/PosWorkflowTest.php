@@ -123,6 +123,63 @@ class PosWorkflowTest extends TestCase
                 ->every(fn (Product $product): bool => $product->brand === 'Ocean Foods'));
     }
 
+    public function test_selected_stock_brand_is_preserved_when_updating_a_product_from_the_stock_list(): void
+    {
+        $product = Product::query()->create([
+            'barcode' => 'FILTER-UPDATE-001',
+            'name' => 'Frozen Shrimp',
+            'brand' => 'Ocean Foods',
+            'mrp' => 1200,
+            'price' => 1000,
+            'stock' => 3,
+            'quantity_unit' => 'piece',
+            'low_stock_threshold' => 5,
+        ]);
+        Product::query()->create([
+            'barcode' => 'FILTER-UPDATE-002',
+            'name' => 'Frozen Chicken',
+            'brand' => 'Arctic Foods',
+            'mrp' => 1200,
+            'price' => 1000,
+            'stock' => 3,
+            'quantity_unit' => 'piece',
+            'low_stock_threshold' => 5,
+        ]);
+
+        $updateUrl = route('products.index', ['barcode' => $product->barcode, 'brand' => 'Ocean Foods']);
+
+        $this->get(route('products.index', ['brand' => 'Ocean Foods']))
+            ->assertOk()
+            ->assertSee('href="'.htmlspecialchars($updateUrl, ENT_QUOTES).'"', false);
+
+        $this->get($updateUrl)
+            ->assertOk()
+            ->assertSee('name="return_brand" value="Ocean Foods"', false)
+            ->assertViewHas('brandFilter', 'Ocean Foods');
+
+        $this->post(route('products.store'), [
+            'barcode' => $product->barcode,
+            'name' => 'Frozen Shrimp',
+            'brand' => 'Ocean Foods',
+            'mrp' => 1200,
+            'price' => 1000,
+            'stock' => 8,
+            'quantity_unit' => 'piece',
+            'low_stock_threshold' => 5,
+            'return_brand' => 'Ocean Foods',
+        ])
+            ->assertRedirect(route('products.index', ['brand' => 'Ocean Foods']))
+            ->assertSessionHas('success', 'Product updated.');
+
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 8]);
+        $this->get(route('products.index', ['brand' => 'Ocean Foods']))
+            ->assertOk()
+            ->assertSee('<option value="Ocean Foods" selected>Ocean Foods</option>', false)
+            ->assertViewHas('brandFilter', 'Ocean Foods')
+            ->assertViewHas('products', fn ($products): bool => $products->getCollection()
+                ->every(fn (Product $listedProduct): bool => $listedProduct->brand === 'Ocean Foods'));
+    }
+
     public function test_manager_can_view_sales_list_with_customer_products_and_seller(): void
     {
         $seller = User::factory()->create(['name' => 'Store Manager Ana', 'role' => 'manager']);
