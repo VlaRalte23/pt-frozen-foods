@@ -21,7 +21,7 @@
             <div class="step-number">+</div>
             <div>
                 <h2>Create a user account</h2>
-                <p>Sales manager accounts can sell, review sales, and manage stock.</p>
+                <p>Sales manager accounts can sell, review sales, manage stock, and control customer debts.</p>
             </div>
         </div>
         <form action="{{ route('users.store') }}" method="POST" autocomplete="off">
@@ -39,7 +39,7 @@
             <div class="form-field">
                 <label for="user-role">ACCOUNT TYPE</label>
                 <select id="user-role" name="role" required>
-                    <option value="sales_manager" @selected(old('role', 'sales_manager') === 'sales_manager')>Sales manager — sell, sales list, and stock</option>
+                    <option value="sales_manager" @selected(old('role', 'sales_manager') === 'sales_manager')>Sales manager — sell, sales, stock, and customers &amp; debts</option>
                     <option value="owner" @selected(old('role') === 'owner')>Owner — full access</option>
                 </select>
                 @error('role') <span class="field-error">{{ $message }}</span> @enderror

@@ -18,9 +18,9 @@
                 <nav class="main-nav" aria-label="Main navigation">
                     <a class="{{ request()->routeIs('pos.*', 'cart.*') ? 'active' : '' }}" href="{{ route('pos.index') }}">Sell</a>
                     <a class="{{ request()->routeIs('sales.index') ? 'active' : '' }}" href="{{ route('sales.index') }}">Sales List</a>
-                    @unless (auth()->user()->isSalesManager())
+                    @if (in_array(auth()->user()->role, ['owner', 'manager', 'sales_manager'], true))
                         <a class="{{ request()->routeIs('customers.*') ? 'active' : '' }}" href="{{ route('customers.index') }}">Customers &amp; Debts</a>
-                    @endunless
+                    @endif
                     <a class="{{ request()->routeIs('products.*') ? 'active' : '' }}" href="{{ route('products.index') }}">Stock</a>
                     @if (auth()->user()->isOwner())
                         <a class="{{ request()->routeIs('profits.*') ? 'active' : '' }}" href="{{ route('profits.index') }}">Profit</a>
@@ -41,7 +41,7 @@
                 <span class="store-status">Team sign in</span>
             @endauth
         </header>
-        <main class="page-content{{ request()->routeIs('customers.index') ? ' page-content-wide' : '' }}">
+        <main class="page-content{{ request()->routeIs('customers.index', 'products.index') ? ' page-content-wide' : '' }}">
             @yield('content')
         </main>
         <footer class="app-footer">PT Frozen Foods <span>·</span> Simple checkout, every day.</footer>

@@ -37,7 +37,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/products/lookup', [ProductController::class, 'lookup'])->name('products.lookup');
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
 
-    Route::middleware('role:owner,manager')->group(function () {
+    Route::middleware('role:owner,manager,sales_manager')->group(function () {
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
         Route::post('/customers/{customer}/whatsapp-reminder', [CustomerController::class, 'sendReminder'])->middleware('throttle:10,1')->name('customers.whatsapp-reminder');

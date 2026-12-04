@@ -761,9 +761,9 @@ class CustomerDebtWorkflowTest extends TestCase
         ]);
     }
 
-    public function test_managers_can_edit_customer_details_and_debt_repayments(): void
+    public function test_sales_managers_can_edit_customer_details_and_debt_repayments(): void
     {
-        $manager = User::factory()->create(['role' => 'manager']);
+        $manager = User::factory()->create(['role' => 'sales_manager']);
         $customer = Customer::query()->create([
             'name' => 'North Market',
             'phone' => '08111111111',

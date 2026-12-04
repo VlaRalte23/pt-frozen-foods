@@ -128,7 +128,7 @@ class AuthWorkflowTest extends TestCase
             ->get(route('users.index'))
             ->assertOk()
             ->assertSee('Create a user account')
-            ->assertSee('Sales manager — sell, sales list, and stock')
+            ->assertSee('Sales manager — sell, sales, stock, and customers & debts')
             ->assertSee('Owner — full access');
 
         $this->post(route('users.store'), [
@@ -186,7 +186,7 @@ class AuthWorkflowTest extends TestCase
             ->assertSee('Sales manager');
     }
 
-    public function test_sales_manager_account_can_access_only_sell_sales_list_and_stock_pages(): void
+    public function test_sales_manager_account_can_manage_customer_debts_but_not_owner_pages(): void
     {
         $salesManager = User::factory()->create(['role' => 'sales_manager']);
         $customer = Customer::query()->create(['name' => 'North Market']);
@@ -195,23 +195,37 @@ class AuthWorkflowTest extends TestCase
         $this->get(route('pos.index'))->assertOk()->assertSee('Ready to sell');
         $this->get(route('sales.index'))
             ->assertOk()
-            ->assertSee('Sales List')
-            ->assertDontSee(route('customers.show', $customer));
+            ->assertSee('Sales List');
         $this->get(route('products.index'))
             ->assertOk()
             ->assertSee('Stock room')
             ->assertDontSee('PRODUCT COST');
+        $this->get(route('customers.index'))
+            ->assertOk()
+            ->assertSee(route('customers.edit', $customer));
+        $this->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertSee(route('customers.edit', $customer));
+        $this->get(route('customers.edit', $customer))
+            ->assertOk()
+            ->assertSee('Edit customer');
+        $this->put(route('customers.update', $customer), [
+            'name' => 'North Market Store',
+        ])->assertRedirect(route('customers.show', $customer));
+
+        $this->assertDatabaseHas('customers', [
+            'id' => $customer->id,
+            'name' => 'North Market Store',
+        ]);
         $this->getJson(route('customers.search', ['q' => 'North']))
             ->assertOk()
-            ->assertJsonPath('customers.0.name', 'North Market');
+            ->assertJsonPath('customers.0.name', 'North Market Store');
         $this->postJson(route('customers.store'), [
             'name' => 'POS Customer',
             'phone' => '08123456789',
         ])->assertCreated()
             ->assertJsonPath('customer.name', 'POS Customer');
 
-        $this->get(route('customers.index'))->assertForbidden();
-        $this->get(route('customers.show', $customer))->assertForbidden();
         $this->get(route('profits.index'))->assertForbidden();
         $this->get(route('manager-performance.index'))->assertForbidden();
         $this->get(route('sales-managers.index'))->assertForbidden();
@@ -219,7 +233,7 @@ class AuthWorkflowTest extends TestCase
 
         $this->get(route('pos.index'))
             ->assertOk()
-            ->assertDontSee('Customers &amp; Debts')
+            ->assertSee('Customers & Debts')
             ->assertDontSee('Profit')
             ->assertDontSee('Manager Performance')
             ->assertDontSee('Sales Managers')

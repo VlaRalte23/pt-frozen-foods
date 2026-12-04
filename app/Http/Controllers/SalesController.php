@@ -26,7 +26,7 @@ class SalesController extends Controller
                 ->paginate(20),
             'isOwner' => $user->isOwner(),
             'canEditSales' => in_array($user->role, ['owner', 'manager', 'sales_manager'], true),
-            'canViewCustomers' => ! $user->isSalesManager(),
+            'canViewCustomers' => in_array($user->role, ['owner', 'manager', 'sales_manager'], true),
         ]);
     }
 

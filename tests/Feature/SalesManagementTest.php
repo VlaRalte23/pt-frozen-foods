@@ -37,14 +37,16 @@ class SalesManagementTest extends TestCase
     public function test_sales_manager_can_edit_item_billing_price_and_sales_list_shows_updated_total(): void
     {
         $salesManager = User::factory()->create(['role' => 'sales_manager']);
+        $customer = Customer::query()->create(['name' => 'North Market']);
         $product = $this->createProduct('EDIT-PRICE-001', 'Frozen Berries', 1000, 600, 4);
         $product->update(['mrp' => 1200]);
-        $sale = $this->createSale($product, 1, 1000, 600);
+        $sale = $this->createSale($product, 1, 1000, 600, $customer);
 
         $this->actingAs($salesManager)
             ->get(route('sales.index'))
             ->assertOk()
             ->assertSee(route('sales.edit', $sale))
+            ->assertSee(route('customers.show', $customer))
             ->assertDontSee('action="'.route('sales.destroy', $sale).'"', false);
 
         $this->get(route('sales.edit', $sale))
@@ -57,6 +59,7 @@ class SalesManagementTest extends TestCase
                 'quantity' => 2,
                 'unit_price' => 750,
             ]],
+            'customer_id' => $customer->id,
             'fulfillment_type' => 'walk_in',
             'payment_method' => 'cash',
             'cash_received' => 1500,

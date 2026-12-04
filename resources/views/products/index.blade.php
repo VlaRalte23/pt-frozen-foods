@@ -57,7 +57,7 @@
                         attention</a>
                 </div>
                 <div class="table-wrap">
-                    <table class="inventory-table">
+                    <table class="inventory-table stock-table {{ $isOwner ? 'stock-table-owner' : 'stock-table-manager' }}">
                         <thead>
                             <tr>
                                 <th>PRODUCT</th>
@@ -77,26 +77,26 @@
                         <tbody>
                             @foreach ($attentionProducts as $product)
                                 <tr>
-                                    <td><strong>{{ $product->name }}</strong></td>
-                                    <td>{{ $product->brand ?: '—' }}</td>
-                                    <td class="barcode-cell">{{ $product->barcode }}</td>
-                                    <td>₹{{ number_format($product->mrp, 0, '.', ',') }}</td>
-                                    <td>₹{{ number_format($product->price, 0, '.', ',') }}</td>
+                                    <td data-label="Product"><strong>{{ $product->name }}</strong></td>
+                                    <td data-label="Brand / company">{{ $product->brand ?: '—' }}</td>
+                                    <td class="barcode-cell" data-label="Barcode">{{ $product->barcode }}</td>
+                                    <td data-label="MRP">₹{{ number_format($product->mrp, 0, '.', ',') }}</td>
+                                    <td data-label="Selling price">₹{{ number_format($product->price, 0, '.', ',') }}</td>
                                     @if ($isOwner)
-                                        <td>{{ $product->unit_cost === null ? 'Needs cost' : '₹' . number_format($product->unit_cost, 0, '.', ',') }}
+                                        <td data-label="Product cost">{{ $product->unit_cost === null ? 'Needs cost' : '₹' . number_format($product->unit_cost, 0, '.', ',') }}
                                         </td>
                                     @endif
-                                    <td><span class="stock-badge stock-low">{{ $product->stock }} {{ $product->quantity_unit }}</span>
+                                    <td data-label="Stock"><span class="stock-badge stock-low">{{ $product->stock }} {{ $product->quantity_unit }}</span>
                                     </td>
-                                    <td>{{ $product->low_stock_threshold }} {{ $product->quantity_unit }}</td>
-                                    <td>
+                                    <td data-label="Alert at">{{ $product->low_stock_threshold }} {{ $product->quantity_unit }}</td>
+                                    <td data-label="Status">
                                         @if ($product->stock === 0)
                                             <span class="stock-status status-out">Out of stock</span>
                                         @else
                                             <span class="stock-status status-low">Low stock</span>
                                         @endif
                                     </td>
-                                    <td><a class="restock-link"
+                                    <td data-label="Action"><a class="restock-link"
                                             href="{{ route('products.index', ['barcode' => $product->barcode]) }}">Update
                                             stock</a></td>
                                 </tr>
@@ -260,7 +260,7 @@
                     </div>
                 @else
                     <div class="table-wrap">
-                        <table class="inventory-table">
+                        <table class="inventory-table stock-table {{ $isOwner ? 'stock-table-owner' : 'stock-table-manager' }}">
                             <thead>
                                 <tr>
                                     <th>PRODUCT</th>
@@ -280,18 +280,18 @@
                             <tbody>
                                 @foreach ($products as $product)
                                     <tr>
-                                        <td><strong>{{ $product->name }}</strong></td>
-                                        <td>{{ $product->brand ?: '—' }}</td>
-                                        <td class="barcode-cell">{{ $product->barcode }}</td>
-                                        <td>₹{{ number_format($product->mrp, 0, '.', ',') }}</td>
-                                        <td>₹{{ number_format($product->price, 0, '.', ',') }}</td>
+                                        <td data-label="Product"><strong>{{ $product->name }}</strong></td>
+                                        <td data-label="Brand / company">{{ $product->brand ?: '—' }}</td>
+                                        <td class="barcode-cell" data-label="Barcode">{{ $product->barcode }}</td>
+                                        <td data-label="MRP">₹{{ number_format($product->mrp, 0, '.', ',') }}</td>
+                                        <td data-label="Selling price">₹{{ number_format($product->price, 0, '.', ',') }}</td>
                                         @if ($isOwner)
-                                            <td>{{ $product->unit_cost === null ? 'Needs cost' : '₹' . number_format($product->unit_cost, 0, '.', ',') }}
+                                            <td data-label="Product cost">{{ $product->unit_cost === null ? 'Needs cost' : '₹' . number_format($product->unit_cost, 0, '.', ',') }}
                                             </td>
                                         @endif
-                                        <td><span class="stock-badge {{ $product->stock <= $product->low_stock_threshold ? 'stock-low' : '' }}">{{ $product->stock }} {{ $product->quantity_unit }}</span></td>
-                                        <td>{{ $product->low_stock_threshold }} {{ $product->quantity_unit }}</td>
-                                        <td>
+                                        <td data-label="Stock"><span class="stock-badge {{ $product->stock <= $product->low_stock_threshold ? 'stock-low' : '' }}">{{ $product->stock }} {{ $product->quantity_unit }}</span></td>
+                                        <td data-label="Alert at">{{ $product->low_stock_threshold }} {{ $product->quantity_unit }}</td>
+                                        <td data-label="Status">
                                             @if ($product->stock === 0)
                                                 <span class="stock-status status-out">Out of stock</span>
                                             @elseif ($product->stock <= $product->low_stock_threshold)
@@ -300,7 +300,7 @@
                                                 <span class="stock-status status-good">In stock</span>
                                             @endif
                                         </td>
-                                        <td><a class="restock-link"
+                                        <td data-label="Action"><a class="restock-link"
                                                 href="{{ route('products.index', ['barcode' => $product->barcode]) }}">Update</a>
                                         </td>
                                     </tr>

@@ -53,7 +53,7 @@ class CustomerController extends Controller
 
         return view('customers.index', [
             'customers' => $customers,
-            'canManageCustomers' => request()->user()->isOwner() || request()->user()->role === 'manager',
+            'canManageCustomers' => in_array(request()->user()->role, ['owner', 'manager', 'sales_manager'], true),
         ]);
     }
 
@@ -75,7 +75,7 @@ class CustomerController extends Controller
             'paidTotal' => (int) (clone $creditSales)->sum('cash_received')
                 + (int) (clone $creditSales)->sum('customer_credit_applied')
                 + (int) $customer->payments()->sum('amount'),
-            'canManageCustomers' => request()->user()->isOwner() || request()->user()->role === 'manager',
+            'canManageCustomers' => in_array(request()->user()->role, ['owner', 'manager', 'sales_manager'], true),
         ]);
     }
 
