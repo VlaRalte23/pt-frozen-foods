@@ -21,7 +21,7 @@ class SettingsController extends Controller
             'receipt_heading' => ['required', 'string', 'max:120'],
             'receipt_footer' => ['required', 'string', 'max:200'],
             'receipt_paper_width' => ['required', 'integer', 'min:40', 'max:210'],
-            'receipt_font_size' => ['required', 'integer', 'min:8', 'max:16'],
+            'receipt_font_size' => ['required', 'integer', 'min:6', 'max:18'],
             'auto_print' => ['required', 'boolean'],
             'whatsapp_receipts' => ['required', 'boolean'],
             'whatsapp_reminders' => ['required', 'boolean'],

@@ -19,8 +19,8 @@ class SettingsTest extends TestCase
 
         $this->assertDatabaseHas('app_settings', ['key' => 'receipt_font_size', 'value' => '14']);
 
-        $this->get(route('settings.edit'))->assertOk()->assertSee('Receipt text size (px)')->assertSee('name="receipt_font_size"', false);
-        $this->get(route('pos.index'))->assertOk()->assertSee('My Shop')->assertSee('Thank you')->assertSee('data-auto-print="0"', false)->assertSee('width: 48mm', false)->assertSee('font-size: 14px', false);
+        $this->get(route('settings.edit'))->assertOk()->assertSee('Receipt text size (pt)')->assertSee('name="receipt_font_size"', false);
+        $this->get(route('pos.index'))->assertOk()->assertSee('My Shop')->assertSee('Thank you')->assertSee('data-auto-print="0"', false)->assertSee('width: 48mm', false)->assertSee('font-size: 14pt', false);
     }
 
     #[DataProvider('managerRoles')]
@@ -74,8 +74,8 @@ class SettingsTest extends TestCase
     public static function invalidReceiptFontSizes(): array
     {
         return [
-            'below minimum' => [7, 'The receipt font size field must be at least 8.'],
-            'above maximum' => [17, 'The receipt font size field must not be greater than 16.'],
+            'below minimum' => [5, 'The receipt font size field must be at least 6.'],
+            'above maximum' => [19, 'The receipt font size field must not be greater than 18.'],
         ];
     }
 
