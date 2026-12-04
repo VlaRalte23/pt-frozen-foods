@@ -22,12 +22,14 @@
                         <a class="{{ request()->routeIs('customers.*') ? 'active' : '' }}" href="{{ route('customers.index') }}">Customers &amp; Debts</a>
                     @endif
                     <a class="{{ request()->routeIs('products.*') ? 'active' : '' }}" href="{{ route('products.index') }}">Stock</a>
+                    @if (in_array(auth()->user()->role, ['owner', 'manager', 'sales_manager'], true))
+                        <a class="{{ request()->routeIs('settings.*') ? 'active' : '' }}" href="{{ route('settings.edit') }}">Settings</a>
+                    @endif
                     @if (auth()->user()->isOwner())
                         <a class="{{ request()->routeIs('profits.*') ? 'active' : '' }}" href="{{ route('profits.index') }}">Profit</a>
                         <a class="{{ request()->routeIs('manager-performance.*') ? 'active' : '' }}" href="{{ route('manager-performance.index') }}">Manager Performance</a>
                         <a class="{{ request()->routeIs('sales-managers.*') ? 'active' : '' }}" href="{{ route('sales-managers.index') }}">Sales Managers</a>
                         <a class="{{ request()->routeIs('users.*') ? 'active' : '' }}" href="{{ route('users.index') }}">Users</a>
-                        <a class="{{ request()->routeIs('settings.*') ? 'active' : '' }}" href="{{ route('settings.edit') }}">Settings</a>
                     @endif
                 </nav>
                 <div class="account-menu">

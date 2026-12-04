@@ -52,9 +52,12 @@ Route::middleware('auth')->group(function () {
         Route::put('/sales/{sale}', [SalesController::class, 'update'])->name('sales.update');
     });
 
-    Route::middleware('role:owner')->group(function () {
+    Route::middleware('role:owner,manager,sales_manager')->group(function () {
         Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
+    });
+
+    Route::middleware('role:owner')->group(function () {
         Route::delete('/sales/{sale}', [SalesController::class, 'destroy'])->name('sales.destroy');
         Route::get('/sales-managers', [SalesManagerController::class, 'index'])->name('sales-managers.index');
         Route::post('/sales-managers', [SalesManagerController::class, 'store'])->name('sales-managers.store');

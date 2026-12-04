@@ -23,6 +23,35 @@ class SettingsTest extends TestCase
         $this->get(route('pos.index'))->assertOk()->assertSee('My Shop')->assertSee('Thank you')->assertSee('data-auto-print="0"', false)->assertSee('width: 48mm', false)->assertSee('font-size: 14px', false);
     }
 
+    #[DataProvider('managerRoles')]
+    public function test_manager_accounts_can_view_and_update_settings(string $role): void
+    {
+        $this->actingAs(User::factory()->create(['role' => $role]))
+            ->get(route('settings.edit'))
+            ->assertOk()
+            ->assertSee('href="'.route('settings.edit').'"', false);
+
+        $this->put(route('settings.update'), [
+            'receipt_heading' => 'Manager Shop',
+            'receipt_footer' => 'Thank you',
+            'receipt_paper_width' => '58',
+            'receipt_font_size' => '11',
+            'auto_print' => '1',
+            'whatsapp_receipts' => '1',
+            'whatsapp_reminders' => '1',
+        ])->assertRedirect(route('settings.edit'));
+
+        $this->assertDatabaseHas('app_settings', ['key' => 'receipt_heading', 'value' => 'Manager Shop']);
+    }
+
+    public static function managerRoles(): array
+    {
+        return [
+            'manager' => ['manager'],
+            'sales manager' => ['sales_manager'],
+        ];
+    }
+
     #[DataProvider('invalidReceiptFontSizes')]
     public function test_owner_cannot_set_receipt_text_size_outside_supported_range(int $fontSize, string $message): void
     {
@@ -50,9 +79,9 @@ class SettingsTest extends TestCase
         ];
     }
 
-    public function test_non_owner_cannot_view_or_change_settings(): void
+    public function test_unprivileged_account_cannot_view_or_change_settings(): void
     {
-        $this->actingAs(User::factory()->create(['role' => 'manager']));
+        $this->actingAs(User::factory()->create(['role' => 'cashier']));
         $this->get(route('settings.edit'))->assertForbidden();
         $this->put(route('settings.update'), [])->assertForbidden();
         $this->assertDatabaseCount('app_settings', 0);

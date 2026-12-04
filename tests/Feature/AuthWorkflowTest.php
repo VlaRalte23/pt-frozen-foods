@@ -128,7 +128,7 @@ class AuthWorkflowTest extends TestCase
             ->get(route('users.index'))
             ->assertOk()
             ->assertSee('Create a user account')
-            ->assertSee('Sales manager — sell, sales, stock, and customers & debts')
+            ->assertSee('Sales manager — sell, sales, stock, customers & debts, and settings')
             ->assertSee('Owner — full access');
 
         $this->post(route('users.store'), [
@@ -209,6 +209,9 @@ class AuthWorkflowTest extends TestCase
         $this->get(route('customers.edit', $customer))
             ->assertOk()
             ->assertSee('Edit customer');
+        $this->get(route('settings.edit'))
+            ->assertOk()
+            ->assertSee('Settings');
         $this->put(route('customers.update', $customer), [
             'name' => 'North Market Store',
         ])->assertRedirect(route('customers.show', $customer));
@@ -234,6 +237,7 @@ class AuthWorkflowTest extends TestCase
         $this->get(route('pos.index'))
             ->assertOk()
             ->assertSee('Customers & Debts')
+            ->assertSee('Settings')
             ->assertDontSee('Profit')
             ->assertDontSee('Manager Performance')
             ->assertDontSee('Sales Managers')
