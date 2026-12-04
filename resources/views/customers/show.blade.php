@@ -10,7 +10,7 @@
         <p class="subheading">{{ $customer->phone ?? 'No phone number' }}@if ($customer->address) · {{ $customer->address }}@endif</p>
     </div>
     <div class="customer-page-actions">
-        @if ($isOwner)
+        @if ($canManageCustomers)
             <a class="button button-secondary" href="{{ route('customers.edit', $customer) }}">Edit customer</a>
         @endif
         <a class="button button-secondary" href="{{ route('customers.index') }}">All customers</a>
@@ -138,7 +138,7 @@
                         <th>RECORDED BY</th>
                         <th>METHOD</th>
                         <th>AMOUNT</th>
-                        @if ($isOwner)
+                        @if ($canManageCustomers)
                             <th>ACTIONS</th>
                         @endif
                     </tr>
@@ -151,7 +151,7 @@
                             <td>{{ $payment->recorder?->name ?? 'Former user' }}</td>
                             <td>{{ ucfirst(str_replace('_', ' ', $payment->payment_method)) }}</td>
                             <td><strong>₹{{ number_format($payment->amount, 0, '.', ',') }}</strong></td>
-                            @if ($isOwner)
+                            @if ($canManageCustomers)
                                 <td>
                                     <details class="debt-payment-edit">
                                         <summary class="button button-secondary">Edit</summary>

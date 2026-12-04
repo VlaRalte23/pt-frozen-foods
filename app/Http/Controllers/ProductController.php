@@ -118,6 +118,7 @@ class ProductController extends Controller
             'stock' => ['required', 'integer', 'min:0', 'max:999999'],
             'quantity_unit' => ['required', Rule::in(['bottle', 'gram', 'kg', 'box', 'piece'])],
             'low_stock_threshold' => ['required', 'integer', 'min:0', 'max:999999'],
+            'return_brand' => ['nullable', 'string', 'max:120'],
         ]);
 
         if ($request->user()->isOwner()) {
@@ -146,7 +147,9 @@ class ProductController extends Controller
         $product->save();
 
         return redirect()
-            ->route('products.index')
+            ->route('products.index', ($validated['return_brand'] ?? '') !== ''
+                ? ['brand' => $validated['return_brand']]
+                : [])
             ->with('success', $wasExisting ? 'Product updated.' : 'Product added.');
     }
 }

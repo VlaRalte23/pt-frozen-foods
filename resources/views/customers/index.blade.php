@@ -37,7 +37,7 @@
                         <th>PAID</th>
                         <th>BALANCE DUE</th>
                         <th>STORE CREDIT</th>
-                        @if ($isOwner)
+                        @if ($canManageCustomers)
                             <th>ACTIONS</th>
                         @endif
                     </tr>
@@ -81,7 +81,7 @@
                             <td data-label="Paid">₹{{ number_format($paidTotal, 0, '.', ',') }}</td>
                             <td data-label="Balance due"><strong class="{{ $balanceDue > 0 ? 'customer-balance-due' : '' }}">₹{{ number_format($balanceDue, 0, '.', ',') }}</strong></td>
                             <td data-label="Store credit"><strong>₹{{ number_format($customer->credit_balance, 0, '.', ',') }}</strong></td>
-                            @if ($isOwner)
+                            @if ($canManageCustomers)
                                 <td data-label="Actions">
                                     <a class="button button-secondary" href="{{ route('customers.edit', $customer) }}">Edit</a>
                                 </td>

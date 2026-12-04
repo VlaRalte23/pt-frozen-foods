@@ -42,6 +42,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
         Route::post('/customers/{customer}/whatsapp-reminder', [CustomerController::class, 'sendReminder'])->middleware('throttle:10,1')->name('customers.whatsapp-reminder');
         Route::post('/customers/{customer}/payments', [CustomerController::class, 'recordPayment'])->name('customers.payments.store');
+        Route::get('/customers/{customer}/edit', [CustomerController::class, 'edit'])->name('customers.edit');
+        Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
+        Route::put('/customers/{customer}/payments/{payment}', [CustomerController::class, 'updatePayment'])->name('customers.payments.update');
     });
 
     Route::middleware('role:owner,manager,sales_manager')->group(function () {
@@ -53,9 +56,6 @@ Route::middleware('auth')->group(function () {
         Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::delete('/sales/{sale}', [SalesController::class, 'destroy'])->name('sales.destroy');
-        Route::get('/customers/{customer}/edit', [CustomerController::class, 'edit'])->name('customers.edit');
-        Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
-        Route::put('/customers/{customer}/payments/{payment}', [CustomerController::class, 'updatePayment'])->name('customers.payments.update');
         Route::get('/sales-managers', [SalesManagerController::class, 'index'])->name('sales-managers.index');
         Route::post('/sales-managers', [SalesManagerController::class, 'store'])->name('sales-managers.store');
         Route::patch('/sales-managers/{salesManager}', [SalesManagerController::class, 'update'])->name('sales-managers.update');

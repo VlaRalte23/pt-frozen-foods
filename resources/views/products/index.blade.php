@@ -117,6 +117,9 @@
                 </div>
                 <form id="product-form" action="{{ route('products.store') }}" method="POST" autocomplete="off">
                     @csrf
+                    @if ($brandFilter !== '')
+                        <input type="hidden" name="return_brand" value="{{ $brandFilter }}">
+                    @endif
                     <div class="form-field">
                         <label for="product-barcode">BARCODE</label>
                         <div class="inline-input">

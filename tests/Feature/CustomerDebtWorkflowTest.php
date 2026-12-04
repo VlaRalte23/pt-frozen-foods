@@ -761,10 +761,13 @@ class CustomerDebtWorkflowTest extends TestCase
         ]);
     }
 
-    public function test_managers_cannot_view_or_edit_customers_or_debt_repayments(): void
+    public function test_managers_can_edit_customer_details_and_debt_repayments(): void
     {
         $manager = User::factory()->create(['role' => 'manager']);
-        $customer = Customer::query()->create(['name' => 'North Market']);
+        $customer = Customer::query()->create([
+            'name' => 'North Market',
+            'phone' => '08111111111',
+        ]);
         $sale = $this->createCreditSale($customer, $manager);
         $payment = CustomerPayment::query()->create([
             'customer_id' => $customer->id,
@@ -777,23 +780,32 @@ class CustomerDebtWorkflowTest extends TestCase
 
         $this->get(route('customers.index'))
             ->assertOk()
-            ->assertDontSee(route('customers.edit', $customer));
+            ->assertSee(route('customers.edit', $customer));
         $this->get(route('customers.show', $customer))
             ->assertOk()
-            ->assertDontSee(route('customers.edit', $customer))
-            ->assertDontSee(route('customers.payments.update', [$customer, $payment]));
-        $this->get(route('customers.edit', $customer))->assertForbidden();
-        $this->put(route('customers.update', $customer), ['name' => 'Changed'])->assertForbidden();
+            ->assertSee(route('customers.edit', $customer))
+            ->assertSee(route('customers.payments.update', [$customer, $payment]));
+        $this->get(route('customers.edit', $customer))
+            ->assertOk()
+            ->assertSee('Edit customer');
+        $this->put(route('customers.update', $customer), [
+            'name' => 'North Market Store',
+            'phone' => '08111111111',
+        ])
+            ->assertRedirect(route('customers.show', $customer))
+            ->assertSessionHas('success', 'Customer details updated.');
         $this->put(route('customers.payments.update', [$customer, $payment]), [
             'amount' => 500,
             'payment_method' => 'gpay',
-        ])->assertForbidden();
+        ])
+            ->assertRedirect(route('customers.show', $customer))
+            ->assertSessionHas('success', 'Debt repayment updated.');
 
-        $this->assertDatabaseHas('customers', ['id' => $customer->id, 'name' => 'North Market']);
+        $this->assertDatabaseHas('customers', ['id' => $customer->id, 'name' => 'North Market Store']);
         $this->assertDatabaseHas('customer_payments', [
             'id' => $payment->id,
-            'amount' => 300,
-            'payment_method' => 'cash',
+            'amount' => 500,
+            'payment_method' => 'gpay',
         ]);
     }
 

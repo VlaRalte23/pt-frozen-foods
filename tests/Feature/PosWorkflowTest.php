@@ -74,6 +74,55 @@ class PosWorkflowTest extends TestCase
                 === ['Ocean Foods', 'Ocean Foods']);
     }
 
+    public function test_selected_stock_brand_is_preserved_after_saving_a_product(): void
+    {
+        Product::query()->create([
+            'barcode' => 'FILTER-PRESERVE-001',
+            'name' => 'Frozen Shrimp',
+            'brand' => 'Ocean Foods',
+            'price' => 1000,
+            'stock' => 3,
+        ]);
+        Product::query()->create([
+            'barcode' => 'FILTER-PRESERVE-002',
+            'name' => 'Frozen Chicken',
+            'brand' => 'Arctic Foods',
+            'price' => 1000,
+            'stock' => 3,
+        ]);
+        $this->get(route('products.index', ['brand' => 'Ocean Foods']))
+            ->assertOk()
+            ->assertSee('name="return_brand" value="Ocean Foods"', false);
+
+        $this->post(route('products.store'), [
+            'barcode' => 'FILTER-PRESERVE-003',
+            'name' => 'Frozen Fish',
+            'brand' => 'Ocean Foods',
+            'mrp' => 1200,
+            'price' => 1000,
+            'stock' => 8,
+            'quantity_unit' => 'piece',
+            'low_stock_threshold' => 5,
+            'return_brand' => 'Ocean Foods',
+        ])
+            ->assertRedirect(route('products.index', ['brand' => 'Ocean Foods']))
+            ->assertSessionHas('success', 'Product added.');
+
+        $this->assertDatabaseHas('products', [
+            'barcode' => 'FILTER-PRESERVE-003',
+            'brand' => 'Ocean Foods',
+        ]);
+        $this->get(route('products.index', ['brand' => 'Ocean Foods']))
+            ->assertOk()
+            ->assertSee('<option value="Ocean Foods" selected>Ocean Foods</option>', false)
+            ->assertSee('Frozen Fish')
+            ->assertViewHas('brandFilter', 'Ocean Foods')
+            ->assertViewHas('products', fn ($products): bool => $products->getCollection()
+                ->every(fn (Product $product): bool => $product->brand === 'Ocean Foods'))
+            ->assertViewHas('attentionProducts', fn ($products): bool => $products
+                ->every(fn (Product $product): bool => $product->brand === 'Ocean Foods'));
+    }
+
     public function test_manager_can_view_sales_list_with_customer_products_and_seller(): void
     {
         $seller = User::factory()->create(['name' => 'Store Manager Ana', 'role' => 'manager']);
